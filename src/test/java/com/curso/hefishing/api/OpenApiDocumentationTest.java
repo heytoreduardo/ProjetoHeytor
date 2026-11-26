@@ -57,6 +57,9 @@ class OpenApiDocumentationTest {
                 .andExpect(jsonPath("$.paths['/api/vendas/{vendaId}/itens/{itemId}'].delete").exists())
                 .andExpect(jsonPath("$.paths['/api/vendas/{id}/finalizacao'].post").exists())
                 .andExpect(jsonPath("$.paths['/api/vendas/{id}/cancelamento'].post").exists())
+                .andExpect(jsonPath("$.paths['/api/autenticacao/refresh'].post").exists())
+                .andExpect(jsonPath("$.paths['/api/autenticacao/logout'].post").exists())
+                .andExpect(jsonPath("$.paths['/api/autenticacao/logout-todos'].post").exists())
                 .andExpect(jsonPath("$.paths['/api/contas-acesso/me'].get").exists())
                 .andExpect(jsonPath("$.paths['/api/contas-acesso/me/senha'].put").exists())
                 .andExpect(jsonPath("$.paths['/api/contas-acesso/{id}/perfis'].put").exists())
@@ -96,6 +99,9 @@ class OpenApiDocumentationTest {
                 .andExpect(jsonPath("$.components.securitySchemes.bearerAuth.bearerFormat").value("JWT"))
                 .andExpect(jsonPath("$.security[0].bearerAuth").exists())
                 .andExpect(jsonPath("$.paths['/api/autenticacao/login'].post.security").isEmpty())
+                .andExpect(jsonPath("$.paths['/api/autenticacao/refresh'].post.security").isEmpty())
+                .andExpect(jsonPath("$.paths['/api/autenticacao/logout'].post.security").isEmpty())
+                .andExpect(jsonPath("$.paths['/api/autenticacao/logout-todos'].post.security").doesNotExist())
                 .andExpect(jsonPath("$.paths['/api/health'].get.security").isEmpty())
                 .andExpect(jsonPath("$.paths['/api/contas-acesso'].post.security").doesNotExist());
     }

@@ -44,11 +44,13 @@ class AutenticacaoServiceTest {
     void deveEmitirTokenComValidadeDe30Minutos() {
         criarConta("heytor");
 
-        TokenAcesso token = autenticacaoService.autenticar("heytor", SENHA);
+        TokensAutenticacao tokens = autenticacaoService.autenticar("heytor", SENHA);
 
-        assertFalse(token.valor().isBlank());
-        assertEquals(1800, token.duracaoSegundos());
-        assertTrue(token.expiraEm().isAfter(Instant.now()));
+        assertFalse(tokens.acesso().valor().isBlank());
+        assertEquals(1800, tokens.acesso().duracaoSegundos());
+        assertTrue(tokens.acesso().expiraEm().isAfter(Instant.now()));
+        assertFalse(tokens.refreshToken().isBlank());
+        assertTrue(tokens.refreshTokenExpiraEm().isAfter(tokens.acesso().expiraEm()));
     }
 
     @Test

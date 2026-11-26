@@ -20,7 +20,10 @@ import org.springframework.security.web.SecurityFilterChain;
 @Configuration
 @EnableWebSecurity
 @EnableMethodSecurity
-@EnableConfigurationProperties(AdministradorInicialProperties.class)
+@EnableConfigurationProperties({
+        AdministradorInicialProperties.class,
+        RefreshTokenProperties.class
+})
 public class SecurityConfig {
 
     @Bean
@@ -67,7 +70,9 @@ public class SecurityConfig {
                         .permitAll()
                         .requestMatchers(
                                 HttpMethod.POST,
-                                "/api/autenticacao/login")
+                                "/api/autenticacao/login",
+                                "/api/autenticacao/refresh",
+                                "/api/autenticacao/logout")
                         .permitAll()
                         .requestMatchers(
                                 HttpMethod.POST,

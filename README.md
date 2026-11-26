@@ -22,7 +22,7 @@ Nos produtos são controladas informações como:
 * status;
 * valor total em estoque.
 
-O projeto foi desenvolvido seguindo as etapas das Aulas 00 a 15.
+O projeto foi desenvolvido seguindo as etapas das Aulas 00 a 16.
 
 ## Andamento das aulas
 
@@ -44,6 +44,7 @@ O projeto foi desenvolvido seguindo as etapas das Aulas 00 a 15.
 | 13   | JWT e Bearer Token                    | Concluída |
 | 14   | Autorização por perfis                | Concluída |
 | 15   | Testes e cobertura com JaCoCo         | Concluída |
+| 16   | Refresh token e ciclo da sessão       | Concluída |
 
 ---
 
@@ -206,6 +207,31 @@ A cobertura mostra quais linhas foram executadas, mas não garante que as asser�
 
 ---
 
+## Aula 16
+
+A Aula 16 acrescentou ao login um refresh token, para que o JWT possa continuar curto sem obrigar uma nova senha a cada 30 minutos:
+
+* o login passou a devolver, além do JWT, um `refreshToken` opaco, gerado com `SecureRandom` (32 bytes em Base64 URL), e o instante `refreshTokenExpiresAt`;
+* o banco guarda somente o hash SHA-256 do refresh token, na nova tabela `sessao_refresh_token`, de modo que ler o banco não permite usar o token;
+* cada refresh token vale uma única vez: `POST /api/autenticacao/refresh` marca o token como utilizado e devolve um novo par, mantendo a mesma família (`familiaId`) e o mesmo limite absoluto;
+* se um token já utilizado voltar a ser apresentado, toda a família é revogada, inclusive o token mais recente, porque não há como saber se foi repetição do cliente ou uso por terceiros;
+* a sessão expira por inatividade (`REFRESH_TOKEN_IDLE_TIMEOUT`, padrão `PT30M`) e por expiração absoluta (`REFRESH_TOKEN_ABSOLUTE_EXPIRATION`, padrão `PT8H`), e a renovação não desloca o limite absoluto;
+* as duas regras de tempo expiram exatamente no limite, e `RefreshTokenProperties` exige que a expiração absoluta seja maior que o idle timeout;
+* a renovação revalida a conta, e conta bloqueada ou pessoa inativa não renova e tem a família revogada com o motivo `CONTA_INATIVA`;
+* a busca do token usa `PESSIMISTIC_WRITE`, como o estoque na Aula 11, para que duas renovações simultâneas não gerem dois sucessores;
+* `renovar` usa `noRollbackFor`, senão a revogação feita pela detecção de reutilização seria desfeita junto com a exceção que responde 401;
+* `POST /api/autenticacao/logout` revoga a família do refresh token informado e responde 204 mesmo para um token desconhecido, e `POST /api/autenticacao/logout-todos` revoga todas as sessões da conta autenticada;
+* `refresh` e `logout` ficaram públicos, porque o JWT pode já ter expirado, e `logout-todos` exige o Bearer;
+* token ausente, desconhecido, expirado ou revogado recebe sempre a mesma resposta 401, com a mensagem `Refresh token inválido ou expirado`;
+* o JWT ganhou o claim `sid`, com a família da sessão, para identificar de qual login ele veio;
+* `SessaoAutenticacaoService` concentra o ciclo da sessão, e o `Clock` injetado permite testar os limites de tempo sem esperar;
+* novo changelog `007-sessoes-refresh-token.yaml`, com chave estrangeira, índices por família e por conta e restrições `CHECK` para a expiração e para o motivo da revogação;
+* o OpenAPI e a collection do Postman da Aula 16 passaram a cobrir os novos endpoints.
+
+O JWT já emitido continua válido até expirar, mesmo depois do logout ou do bloqueio da conta, porque o servidor não consulta a sessão em cada requisição. O logout impede a renovação, e o cliente deve apagar os dois tokens. Também não existem limite de tentativas de login nem auditoria.
+
+---
+
 ## Tecnologias
 
 * Java 21
@@ -291,6 +317,8 @@ Contém as classes principais do sistema:
 * `ContaAcesso`
 * `StatusContaAcesso`
 * `PerfilAcesso`
+* `SessaoRefreshToken`
+* `MotivoRevogacaoRefreshToken`
 
 ### Repository
 
@@ -304,6 +332,7 @@ Responsável pelo acesso ao banco através do Spring Data JPA:
 * `ColaboradorRepository`
 * `VendaRepository`
 * `ContaAcessoRepository`
+* `SessaoRefreshTokenRepository`
 
 ### Service
 
@@ -318,6 +347,7 @@ Contém as regras de negócio e as operações com o banco:
 * `VendaService`
 * `ContaAcessoService`
 * `AutenticacaoService`
+* `SessaoAutenticacaoService`
 * `TokenService`
 
 Também são utilizadas exceções para situações como recurso não encontrado e cadastro duplicado.
@@ -330,6 +360,7 @@ Contém a configuração do contrato OpenAPI, da segurança e do JWT:
 * `SecurityConfig`
 * `JwtConfig`
 * `JwtProperties`
+* `RefreshTokenProperties`
 
 ### Security
 
@@ -379,6 +410,7 @@ Changelogs principais:
 004-unique-nome-grupo-produto.yaml
 005-pessoas-clientes-vendas.yaml
 006-contas-acesso.yaml
+007-sessoes-refresh-token.yaml
 ```
 
 O Hibernate está configurado para validar a estrutura do banco, enquanto o Liquibase é responsável pelas alterações do schema.
@@ -402,6 +434,13 @@ app.security.jwt.secret=${JWT_SECRET}
 ```
 
 Cada ambiente deve gerar a sua chave, por exemplo com `openssl rand -base64 32`, e colocá-la no `.env` local. Nos testes é usada uma chave fixa, que existe somente no `application-test.properties`.
+
+Os limites de tempo do refresh token também podem ser definidos no `.env`, e não são segredos:
+
+```properties
+REFRESH_TOKEN_IDLE_TIMEOUT=PT30M
+REFRESH_TOKEN_ABSOLUTE_EXPIRATION=PT8H
+```
 
 O arquivo `.env.example` serve apenas como referência para as variáveis utilizadas.
 
@@ -481,12 +520,12 @@ Para gerar também o relatório de cobertura e aplicar o limite mínimo:
 
 O relatório fica em `target/site/jacoco/index.html`.
 
-Atualmente o projeto possui 261 testes e todos estão passando.
+Atualmente o projeto possui 290 testes e todos estão passando.
 
 Resultado esperado:
 
 ```text
-Tests run: 261, Failures: 0, Errors: 0, Skipped: 0
+Tests run: 290, Failures: 0, Errors: 0, Skipped: 0
 
 BUILD SUCCESS
 ```
@@ -545,7 +584,9 @@ Resposta:
   "accessToken": "eyJraWQiOi...",
   "tokenType": "Bearer",
   "expiresIn": 1800,
-  "expiresAt": "2026-11-26T21:30:00Z"
+  "expiresAt": "2026-11-26T21:30:00Z",
+  "refreshToken": "kq3Zx0...",
+  "refreshTokenExpiresAt": "2026-11-27T05:00:00Z"
 }
 ```
 
@@ -555,7 +596,37 @@ Nas demais chamadas o token vai no cabeçalho:
 Authorization: Bearer eyJraWQiOi...
 ```
 
-Somente o health check, a documentação e o login funcionam sem token. Sem token válido a resposta é 401, e com token de perfil insuficiente a resposta é 403. O Bearer só deve ser usado com HTTPS.
+Somente o health check, a documentação, o login, a renovação e o logout pelo refresh token funcionam sem Bearer. Sem token válido a resposta é 401, e com token de perfil insuficiente a resposta é 403. O Bearer só deve ser usado com HTTPS.
+
+### Renovar a sessão
+
+```http
+POST http://localhost:8080/api/autenticacao/refresh
+```
+
+Body:
+
+```json
+{
+  "refreshToken": "kq3Zx0..."
+}
+```
+
+A resposta tem o mesmo formato do login, com um novo JWT e um novo refresh token. O refresh token anterior deixa de valer, e o cliente deve trocar os dois de uma vez. Repetir um refresh token já utilizado revoga toda a sessão.
+
+### Encerrar a sessão
+
+```http
+POST http://localhost:8080/api/autenticacao/logout
+```
+
+Body com o `refreshToken` atual. A resposta é 204, e o refresh token não renova mais a sessão. O JWT já emitido vale até expirar.
+
+```http
+POST http://localhost:8080/api/autenticacao/logout-todos
+```
+
+Exige o Bearer e revoga todas as sessões da conta autenticada, com resposta 204.
 
 | Operação                                                        | OPERADOR | ADMINISTRADOR |
 | --------------------------------------------------------------- | :------: | :-----------: |
@@ -563,6 +634,8 @@ Somente o health check, a documentação e o login funcionam sem token. Sem toke
 | consultar a própria conta e alterar a própria senha             |    sim   |      sim      |
 | criar conta, alterar perfis e alterar status                    |    não   |      sim      |
 | excluir recursos (`DELETE`)                                     |    não   |      sim      |
+| renovar a sessão e encerrar a sessão atual (refresh token)      |    sim   |      sim      |
+| encerrar todas as sessões da própria conta                      |    sim   |      sim      |
 
 ---
 
@@ -928,7 +1001,11 @@ A alteração substitui matrícula e função:
 POST /api/autenticacao/login
 ```
 
-A resposta é 200 com o token, ou 401 com a mensagem `Login ou senha inválidos`.
+A resposta é 200 com o JWT e o refresh token, ou 401 com a mensagem `Login ou senha inválidos`.
+
+### Renovar, encerrar e encerrar todas
+
+`POST /api/autenticacao/refresh` e `POST /api/autenticacao/logout` recebem `refreshToken` no corpo e não exigem Bearer. O `refresh` responde 200 com um novo par de tokens, ou 401 com a mensagem `Refresh token inválido ou expirado`, e o `logout` responde 204. `POST /api/autenticacao/logout-todos` exige o Bearer e responde 204.
 
 ### Cadastrar conta
 
@@ -1240,6 +1317,8 @@ ColaboradorTest
 VendaTest
 ContaAcessoTest
 JwtConfigTest
+RefreshTokenPropertiesTest
+SessaoRefreshTokenTest
 
 ProdutoServiceTest
 GrupoProdutoServiceTest
@@ -1251,6 +1330,7 @@ VendaServiceTest
 VendaServiceTransacaoTest
 ContaAcessoServiceTest
 AutenticacaoServiceTest
+SessaoAutenticacaoServiceTest
 AdministradorInicialServiceTest
 
 ProdutoControllerTest
@@ -1259,13 +1339,14 @@ PessoaControllerTest
 PapeisControllerTest
 VendaControllerTest
 ContaAcessoSecurityTest
+CicloTokenApiTest
 OpenApiDocumentationTest
 ```
 
 Resultado atual:
 
 ```text
-261 testes executados
+290 testes executados
 0 falhas
 0 erros
 
@@ -1306,6 +1387,7 @@ HeFishing - Aula 10.postman_collection.json
 HeFishing - Aula 12.postman_collection.json
 HeFishing - Aula 13.postman_collection.json
 HeFishing - Aula 14.postman_collection.json
+HeFishing - Aula 16.postman_collection.json
 ```
 
 A collection da Aula 08 acrescenta os testes de alteração, status, estoque, pesquisa paginada, exclusão e os cenários 400, 404 e 409. A da Aula 09 verifica o contrato OpenAPI e a Swagger UI. A da Aula 10 gera CPF e CNPJ válidos, cadastra pessoa, cliente, colaborador, produto e venda, mostra o preço histórico do item, finaliza e cancela vendas e confirma que um produto vendido não pode ser excluído.
@@ -1315,6 +1397,8 @@ A da Aula 12 define o Basic na raiz com as variáveis `authLogin` e `authPasswor
 A da Aula 13 usa Bearer na raiz com a variável `accessToken`, que o login preenche automaticamente, confere o 401 com senha incorreta e com token alterado e repete os fluxos da Aula 10 com o token. Se receber 401 depois de 30 minutos, basta executar o login novamente.
 
 A da Aula 14 começa com o login do administrador criado pelas variáveis `INITIAL_ADMIN_*`, que devem ser informadas em `adminLogin` e `adminPassword`. Com o token administrativo ela cadastra a pessoa e a conta `OPERADOR`, troca para o token do operador e confere os resultados 403 ao criar conta, excluir produto e alterar perfis. Depois repete os fluxos da Aula 10 como operador, volta ao administrador para excluir o produto vendido, altera os perfis da conta, confere o 400 com perfis vazios e ao bloquear a própria conta, e bloqueia a conta do operador.
+
+A da Aula 16 parte da anterior, guarda o `refreshToken` nos logins e, depois de reativar a conta do operador, executa o ciclo da sessão: renova os tokens, confere o 401 ao reutilizar o refresh token anterior e ao usar o atual da mesma família, faz o logout e confere o 401 na renovação seguinte, confirma que o JWT já emitido ainda funciona e encerra todas as sessões com `logout-todos`.
 
 Elas podem ser importadas no Postman para testar a API em outro computador.
 
@@ -1353,13 +1437,14 @@ aula-12-autenticacao-http-basic
 aula-13-jwt-bearer-token
 aula-14-autorizacao-perfis
 aula-15-testes-cobertura-jacoco
+aula-16-refresh-token-rotacao
 ```
 
 ---
 
 # Conclusão
 
-O HeFishing foi desenvolvido durante as Aulas 00 a 15, acompanhando a evolução do projeto desde a configuração do ambiente até a API REST com CRUD completo, controle de estoque, consultas paginadas, documentação OpenAPI e registro de vendas com pessoas, clientes e colaboradores controle de concorrência no estoque e autenticação com Spring Security e JWT, autorização por perfis e cobertura de testes com JaCoCo.
+O HeFishing foi desenvolvido durante as Aulas 00 a 16, acompanhando a evolução do projeto desde a configuração do ambiente até a API REST com CRUD completo, controle de estoque, consultas paginadas, documentação OpenAPI e registro de vendas com pessoas, clientes e colaboradores controle de concorrência no estoque e autenticação com Spring Security e JWT, autorização por perfis, cobertura de testes com JaCoCo e ciclo de vida dos tokens com refresh token.
 
 Durante o desenvolvimento foram utilizados conceitos de:
 
@@ -1387,12 +1472,13 @@ Durante o desenvolvimento foram utilizados conceitos de:
 * JWT, Bearer Token e OAuth2 Resource Server;
 * autorização por perfis com regras HTTP e `@PreAuthorize`;
 * testes unitários, de integração e de API, e cobertura com JaCoCo;
+* refresh token opaco com hash, rotação, expiração por inatividade e absoluta, revogação e logout;
 * testes automatizados;
 * MockMvc;
 * Postman;
 * Git e GitHub.
 
-O projeto está concluído até a Aula 15.
+O projeto está concluído até a Aula 16.
 
 ## Projeto acadêmico
 

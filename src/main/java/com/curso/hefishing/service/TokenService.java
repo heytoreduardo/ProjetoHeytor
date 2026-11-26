@@ -29,7 +29,7 @@ public class TokenService {
         this.clock = clock;
     }
 
-    public TokenAcesso emitir(Authentication authentication) {
+    public TokenAcesso emitir(Authentication authentication, String sessaoId) {
         Instant emitidoEm = clock.instant();
         Instant expiraEm = emitidoEm.plus(properties.expiration());
 
@@ -47,6 +47,7 @@ public class TokenService {
                 .subject(authentication.getName())
                 .id(UUID.randomUUID().toString())
                 .claim("perfis", perfis)
+                .claim("sid", sessaoId)
                 .build();
 
         String valor = jwtEncoder
