@@ -22,7 +22,7 @@ Nos produtos são controladas informações como:
 * status;
 * valor total em estoque.
 
-O projeto foi desenvolvido seguindo as etapas das Aulas 00 a 08.
+O projeto foi desenvolvido seguindo as etapas das Aulas 00 a 09.
 
 ## Andamento das aulas
 
@@ -37,6 +37,7 @@ O projeto foi desenvolvido seguindo as etapas das Aulas 00 a 08.
 | 06   | Evolução do modelo e Liquibase Diff   | Concluída |
 | 07   | API REST, DTOs, Mappers e erros       | Concluída |
 | 08   | CRUD completo, estoque e paginação    | Concluída |
+| 09   | Documentação da API com OpenAPI       | Concluída |
 
 ---
 
@@ -56,12 +57,35 @@ As listagens de grupos e produtos deixaram de retornar uma lista e passaram a re
 
 ---
 
+## Aula 09
+
+A Aula 09 documentou a API com OpenAPI, usando o `springdoc-openapi`:
+
+* geração automática do contrato a partir dos controllers e DTOs;
+* identificação da API com título, descrição e versão na classe `OpenApiConfig`;
+* operações organizadas por recurso com `@Tag`;
+* intenção, parâmetros e respostas de sucesso e erro de cada operação com `@Operation`, `@Parameter` e `@ApiResponse`;
+* descrições e exemplos nos DTOs e em `ApiError` com `@Schema`;
+* documentação desabilitada no profile `prod`;
+* teste automatizado que verifica o contrato publicado.
+
+Endereços com a aplicação em execução:
+
+```text
+http://localhost:8080/v3/api-docs
+http://localhost:8080/v3/api-docs.yaml
+http://localhost:8080/swagger-ui.html
+```
+
+---
+
 ## Tecnologias
 
 * Java 21
 * Spring Boot 4.0.7
 * Spring Data JPA
 * Hibernate
+* springdoc-openapi
 * PostgreSQL 16
 * Liquibase
 * Maven Wrapper
@@ -89,6 +113,7 @@ ProjetoHeytor/
 │   │   │   │   ├── dto/
 │   │   │   │   ├── exception/
 │   │   │   │   └── mapper/
+│   │   │   ├── config/
 │   │   │   ├── controller/
 │   │   │   ├── domain/
 │   │   │   ├── repository/
@@ -141,6 +166,12 @@ Contém as regras de negócio e as operações com o banco:
 * `FornecedorService`
 
 Também são utilizadas exceções para situações como recurso não encontrado e cadastro duplicado.
+
+### Config
+
+Contém a configuração do contrato OpenAPI:
+
+* `OpenApiConfig`
 
 ### API
 
@@ -254,12 +285,12 @@ No Linux/macOS:
 ./mvnw test
 ```
 
-Atualmente o projeto possui 88 testes e todos estão passando.
+Atualmente o projeto possui 91 testes e todos estão passando.
 
 Resultado esperado:
 
 ```text
-Tests run: 88, Failures: 0, Errors: 0, Skipped: 0
+Tests run: 91, Failures: 0, Errors: 0, Skipped: 0
 
 BUILD SUCCESS
 ```
@@ -277,6 +308,20 @@ A aplicação utiliza a porta:
 ```text
 8080
 ```
+
+---
+
+## Documentação da API
+
+Com a aplicação em execução no profile `dev`, o contrato OpenAPI e a interface Swagger UI ficam disponíveis em:
+
+```http
+GET http://localhost:8080/v3/api-docs
+GET http://localhost:8080/v3/api-docs.yaml
+GET http://localhost:8080/swagger-ui.html
+```
+
+No profile `prod` a documentação fica desabilitada.
 
 ---
 
@@ -621,12 +666,13 @@ FornecedorServiceTest
 
 ProdutoControllerTest
 GrupoProdutoControllerTest
+OpenApiDocumentationTest
 ```
 
 Resultado atual:
 
 ```text
-88 testes executados
+91 testes executados
 0 falhas
 0 erros
 
@@ -662,9 +708,10 @@ A Collection também está disponível no repositório:
 ```text
 HeFishing - Aula 07.postman_collection.json
 HeFishing - Aula 08.postman_collection.json
+HeFishing - Aula 09.postman_collection.json
 ```
 
-A collection da Aula 08 acrescenta os testes de alteração, status, estoque, pesquisa paginada, exclusão e os cenários 400, 404 e 409.
+A collection da Aula 08 acrescenta os testes de alteração, status, estoque, pesquisa paginada, exclusão e os cenários 400, 404 e 409. A da Aula 09 verifica o contrato OpenAPI e a Swagger UI.
 
 Elas podem ser importadas no Postman para testar a API em outro computador.
 
@@ -696,13 +743,14 @@ aula-05-repositories-servicos-transacoes
 aula-06-evolucao-modelo-liquibase-diff
 aula-07-api-rest-dtos-mappers
 aula-08-crud-filtros-paginacao
+aula-09-openapi-documentacao-api
 ```
 
 ---
 
 # Conclusão
 
-O HeFishing foi desenvolvido durante as Aulas 00 a 08, acompanhando a evolução do projeto desde a configuração do ambiente até a API REST com CRUD completo, controle de estoque e consultas paginadas.
+O HeFishing foi desenvolvido durante as Aulas 00 a 09, acompanhando a evolução do projeto desde a configuração do ambiente até a API REST com CRUD completo, controle de estoque, consultas paginadas e documentação OpenAPI.
 
 Durante o desenvolvimento foram utilizados conceitos de:
 
@@ -722,12 +770,13 @@ Durante o desenvolvimento foram utilizados conceitos de:
 * API REST;
 * tratamento de exceções;
 * Specifications e paginação;
+* OpenAPI e Swagger UI;
 * testes automatizados;
 * MockMvc;
 * Postman;
 * Git e GitHub.
 
-O projeto está concluído até a Aula 08.
+O projeto está concluído até a Aula 09.
 
 ## Projeto acadêmico
 
