@@ -22,7 +22,7 @@ Nos produtos são controladas informações como:
 * status;
 * valor total em estoque.
 
-O projeto foi desenvolvido seguindo as etapas das Aulas 00 a 13.
+O projeto foi desenvolvido seguindo as etapas das Aulas 00 a 14.
 
 ## Andamento das aulas
 
@@ -42,6 +42,7 @@ O projeto foi desenvolvido seguindo as etapas das Aulas 00 a 13.
 | 11   | Concorrência de estoque e locking     | Concluída |
 | 12   | Autenticação com Spring Security      | Concluída |
 | 13   | JWT e Bearer Token                    | Concluída |
+| 14   | Autorização por perfis                | Concluída |
 
 ---
 
@@ -159,6 +160,31 @@ A Aula 13 trocou o HTTP Basic por Bearer Token, para que a senha seja enviada ap
 * o profile `schema-reference` recebeu uma chave descartável e `SecurityConfig` passou a usar `@EnableWebSecurity`, para a aplicação sem servidor web continuar iniciando.
 
 O token expira em 30 minutos contados da emissão, usado ou não. Bloquear a conta impede novos logins, mas um token já emitido continua válido até expirar, porque o servidor não guarda sessão nem lista de revogação. Também não existem refresh token, logout nem autorização por perfil.
+
+---
+
+## Aula 14
+
+A Aula 14 passou a usar os perfis para decidir quem pode executar cada operação:
+
+* o claim `perfis` do JWT é convertido em authorities `ROLE_OPERADOR` e `ROLE_ADMINISTRADOR` por um `JwtAuthenticationConverter`, e o prefixo `ROLE_` fica só na infraestrutura, fora do enum e do token;
+* `SecurityConfig` habilitou `@EnableMethodSecurity` e passou a organizar as regras da mais específica para a mais geral, terminando em `denyAll()`:
+  * públicos: health check, OpenAPI, Swagger UI e `POST /api/autenticacao/login`;
+  * `ADMINISTRADOR`: criar conta, alterar perfis, alterar status da conta e qualquer `DELETE` em `/api/**`;
+  * `OPERADOR` ou `ADMINISTRADOR`: as demais rotas de `/api/**`, incluindo a consulta e a troca da própria senha;
+  * qualquer outra rota é negada;
+* o cadastro público de `POST /api/pessoas` e `POST /api/contas-acesso` foi fechado, e as duas rotas passaram a exigir token;
+* `ContaAcessoService` protege cadastro, alteração de perfis e alteração de status com `@PreAuthorize("hasRole('ADMINISTRADOR')")`, além da regra na cadeia HTTP;
+* novos endpoints `PUT /api/contas-acesso/{id}/perfis` e `PUT /api/contas-acesso/{id}/status`, com os DTOs `PerfisContaAcessoRequest` e `StatusContaAcessoRequest`;
+* `ContaAcesso` ganhou `substituirPerfis`, `concederPerfil` e `possuiPerfil`, e a conta nunca fica sem perfil;
+* o administrador não remove o próprio perfil administrativo, não bloqueia a própria conta e o último administrador ativo não pode ser bloqueado nem perder o perfil, e essas violações retornam 400;
+* sem token a resposta é 401, e com token de perfil insuficiente a resposta é 403;
+* o primeiro administrador é criado pelo `AdministradorInicialRunner`, que só existe quando `INITIAL_ADMIN_ENABLED=true`, e o `AdministradorInicialService` não cria outra conta se já existir administrador ativo;
+* as variáveis `INITIAL_ADMIN_*` vêm do `.env`, o `.env.example` traz apenas valores vazios e a senha nunca é versionada;
+* não há novo changelog, porque o perfil e o status da conta já existiam desde a Aula 12;
+* o OpenAPI passou a descrever as rotas administrativas e deixou de marcar as rotas de pessoa e conta como públicas.
+
+Depois de alterar os perfis de uma conta, o token antigo continua com os perfis anteriores. A mudança só aparece em um token emitido por um novo login. A regra do último administrador é conferida pela aplicação e não protege contra duas alterações simultâneas.
 
 ---
 
@@ -360,6 +386,19 @@ Cada ambiente deve gerar a sua chave, por exemplo com `openssl rand -base64 32`,
 
 O arquivo `.env.example` serve apenas como referência para as variáveis utilizadas.
 
+O primeiro administrador é criado a partir de variáveis do `.env`, e o mecanismo fica desativado por padrão:
+
+```properties
+INITIAL_ADMIN_ENABLED=true
+INITIAL_ADMIN_NAME=
+INITIAL_ADMIN_EMAIL=
+INITIAL_ADMIN_CPF=
+INITIAL_ADMIN_LOGIN=
+INITIAL_ADMIN_PASSWORD=
+```
+
+Com `INITIAL_ADMIN_ENABLED=true` e nenhum administrador ativo no banco, a aplicação cria a conta na inicialização. Depois da primeira execução a variável deve voltar para `false`, e as demais contas são criadas pela API.
+
 Senhas reais e outras informações sensíveis não devem ser colocadas no Git.
 
 ---
@@ -415,12 +454,12 @@ No Linux/macOS:
 ./mvnw test
 ```
 
-Atualmente o projeto possui 231 testes e todos estão passando.
+Atualmente o projeto possui 251 testes e todos estão passando.
 
 Resultado esperado:
 
 ```text
-Tests run: 231, Failures: 0, Errors: 0, Skipped: 0
+Tests run: 251, Failures: 0, Errors: 0, Skipped: 0
 
 BUILD SUCCESS
 ```
@@ -489,7 +528,14 @@ Nas demais chamadas o token vai no cabeçalho:
 Authorization: Bearer eyJraWQiOi...
 ```
 
-Somente o health check, a documentação, `POST /api/pessoas`, `POST /api/contas-acesso` e o login funcionam sem token. Sem token válido a resposta é 401, e o Bearer só deve ser usado com HTTPS.
+Somente o health check, a documentação e o login funcionam sem token. Sem token válido a resposta é 401, e com token de perfil insuficiente a resposta é 403. O Bearer só deve ser usado com HTTPS.
+
+| Operação                                                        | OPERADOR | ADMINISTRADOR |
+| --------------------------------------------------------------- | :------: | :-----------: |
+| consultar e operar os recursos do negócio                       |    sim   |      sim      |
+| consultar a própria conta e alterar a própria senha             |    sim   |      sim      |
+| criar conta, alterar perfis e alterar status                    |    não   |      sim      |
+| excluir recursos (`DELETE`)                                     |    não   |      sim      |
 
 ---
 
@@ -859,6 +905,8 @@ A resposta é 200 com o token, ou 401 com a mensagem `Login ou senha inválidos`
 
 ### Cadastrar conta
 
+Exige o perfil `ADMINISTRADOR`.
+
 ```http
 POST /api/contas-acesso
 ```
@@ -897,6 +945,42 @@ Body:
 ```
 
 A resposta é 204. A senha anterior deixa de autenticar.
+
+### Alterar perfis da conta
+
+Exige o perfil `ADMINISTRADOR`.
+
+```http
+PUT /api/contas-acesso/{id}/perfis
+```
+
+Body:
+
+```json
+{
+  "perfis": ["OPERADOR", "ADMINISTRADOR"]
+}
+```
+
+A resposta é 200 com a conta. Perfis vazios ou desconhecidos retornam 400, e o administrador não remove o próprio perfil administrativo nem o do último administrador ativo. O novo perfil só aparece em um token emitido depois da alteração.
+
+### Alterar status da conta
+
+Exige o perfil `ADMINISTRADOR`.
+
+```http
+PUT /api/contas-acesso/{id}/status
+```
+
+Body:
+
+```json
+{
+  "status": "BLOQUEADA"
+}
+```
+
+A resposta é 200 com a conta. O administrador não bloqueia a própria conta nem o último administrador ativo, e essas tentativas retornam 400.
 
 ---
 
@@ -1139,6 +1223,7 @@ VendaServiceTest
 VendaServiceTransacaoTest
 ContaAcessoServiceTest
 AutenticacaoServiceTest
+AdministradorInicialServiceTest
 
 ProdutoControllerTest
 GrupoProdutoControllerTest
@@ -1152,7 +1237,7 @@ OpenApiDocumentationTest
 Resultado atual:
 
 ```text
-231 testes executados
+251 testes executados
 0 falhas
 0 erros
 
@@ -1192,6 +1277,7 @@ HeFishing - Aula 09.postman_collection.json
 HeFishing - Aula 10.postman_collection.json
 HeFishing - Aula 12.postman_collection.json
 HeFishing - Aula 13.postman_collection.json
+HeFishing - Aula 14.postman_collection.json
 ```
 
 A collection da Aula 08 acrescenta os testes de alteração, status, estoque, pesquisa paginada, exclusão e os cenários 400, 404 e 409. A da Aula 09 verifica o contrato OpenAPI e a Swagger UI. A da Aula 10 gera CPF e CNPJ válidos, cadastra pessoa, cliente, colaborador, produto e venda, mostra o preço histórico do item, finaliza e cancela vendas e confirma que um produto vendido não pode ser excluído.
@@ -1199,6 +1285,8 @@ A collection da Aula 08 acrescenta os testes de alteração, status, estoque, pe
 A da Aula 12 define o Basic na raiz com as variáveis `authLogin` e `authPassword`, cria pessoa e conta, consulta a própria conta, confere o 401 com senha incorreta, altera a senha e repete os fluxos da Aula 10 já autenticados.
 
 A da Aula 13 usa Bearer na raiz com a variável `accessToken`, que o login preenche automaticamente, confere o 401 com senha incorreta e com token alterado e repete os fluxos da Aula 10 com o token. Se receber 401 depois de 30 minutos, basta executar o login novamente.
+
+A da Aula 14 começa com o login do administrador criado pelas variáveis `INITIAL_ADMIN_*`, que devem ser informadas em `adminLogin` e `adminPassword`. Com o token administrativo ela cadastra a pessoa e a conta `OPERADOR`, troca para o token do operador e confere os resultados 403 ao criar conta, excluir produto e alterar perfis. Depois repete os fluxos da Aula 10 como operador, volta ao administrador para excluir o produto vendido, altera os perfis da conta, confere o 400 com perfis vazios e ao bloquear a própria conta, e bloqueia a conta do operador.
 
 Elas podem ser importadas no Postman para testar a API em outro computador.
 
@@ -1235,13 +1323,14 @@ aula-10-pessoas-colaboradores-vendas
 aula-11-concorrencia-estoque-locking
 aula-12-autenticacao-http-basic
 aula-13-jwt-bearer-token
+aula-14-autorizacao-perfis
 ```
 
 ---
 
 # Conclusão
 
-O HeFishing foi desenvolvido durante as Aulas 00 a 13, acompanhando a evolução do projeto desde a configuração do ambiente até a API REST com CRUD completo, controle de estoque, consultas paginadas, documentação OpenAPI e registro de vendas com pessoas, clientes e colaboradores controle de concorrência no estoque e autenticação com Spring Security e JWT.
+O HeFishing foi desenvolvido durante as Aulas 00 a 14, acompanhando a evolução do projeto desde a configuração do ambiente até a API REST com CRUD completo, controle de estoque, consultas paginadas, documentação OpenAPI e registro de vendas com pessoas, clientes e colaboradores controle de concorrência no estoque e autenticação com Spring Security e JWT e autorização por perfis.
 
 Durante o desenvolvimento foram utilizados conceitos de:
 
@@ -1267,12 +1356,13 @@ Durante o desenvolvimento foram utilizados conceitos de:
 * concorrência, isolamento transacional e locking pessimista;
 * Spring Security, hash de senha com BCrypt e HTTP Basic;
 * JWT, Bearer Token e OAuth2 Resource Server;
+* autorização por perfis com regras HTTP e `@PreAuthorize`;
 * testes automatizados;
 * MockMvc;
 * Postman;
 * Git e GitHub.
 
-O projeto está concluído até a Aula 13.
+O projeto está concluído até a Aula 14.
 
 ## Projeto acadêmico
 

@@ -15,7 +15,6 @@ import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
-import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springdoc.core.annotations.ParameterObject;
@@ -44,10 +43,8 @@ public class PessoaController {
 
     @Operation(
             summary = "Cadastrar pessoa",
-            description = "Cria uma pessoa ativa com CPF válido e e-mail únicos. Rota pública para "
-                    + "permitir a criação da primeira conta de acesso."
+            description = "Cria uma pessoa ativa com CPF válido e e-mail únicos."
     )
-    @SecurityRequirements
     @ApiResponses({
         @ApiResponse(responseCode = "201", description = "Pessoa cadastrada"),
         @ApiResponse(

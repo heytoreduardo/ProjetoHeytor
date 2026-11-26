@@ -1,10 +1,11 @@
 package com.curso.hefishing.api;
 
 import com.curso.hefishing.domain.ContaAcesso;
+import com.curso.hefishing.domain.PerfilAcesso;
 import com.curso.hefishing.domain.Pessoa;
+import com.curso.hefishing.domain.StatusContaAcesso;
 import com.curso.hefishing.repository.ContaAcessoRepository;
 import com.curso.hefishing.repository.PessoaRepository;
-import com.curso.hefishing.service.ContaAcessoService;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -42,6 +43,7 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -56,6 +58,14 @@ class ContaAcessoSecurityTest {
 
     private static final String SENHA = "isca-viva-no-rio-2026";
 
+    private static final String JSON_PESSOA = """
+            {
+                "nome": "Bruno Pescador",
+                "email": "bruno@example.com",
+                "cpf": "39053344705"
+            }
+            """;
+
     @Autowired
     private WebApplicationContext webApplicationContext;
 
@@ -64,9 +74,6 @@ class ContaAcessoSecurityTest {
 
     @Autowired
     private ContaAcessoRepository contaAcessoRepository;
-
-    @Autowired
-    private ContaAcessoService contaAcessoService;
 
     @Autowired
     private PasswordEncoder passwordEncoder;
@@ -95,9 +102,22 @@ class ContaAcessoSecurityTest {
     }
 
     private ContaAcesso criarConta(String login) {
-        Pessoa pessoa = criarPessoa(login + "@example.com", "52998224725");
+        return criarConta(login, "52998224725");
+    }
 
-        return contaAcessoService.cadastrar(pessoa.getId(), login, SENHA);
+    private ContaAcesso criarConta(String login, String cpf) {
+        Pessoa pessoa = criarPessoa(login + "@example.com", cpf);
+
+        return contaAcessoRepository.save(
+            new ContaAcesso(pessoa, login, passwordEncoder.encode(SENHA))
+        );
+    }
+
+    private ContaAcesso criarAdministrador(String login) {
+        ContaAcesso conta = criarConta(login, "11144477735");
+        conta.concederPerfil(PerfilAcesso.ADMINISTRADOR);
+
+        return conta;
     }
 
     private String login(String login, String senha) throws Exception {
@@ -156,24 +176,29 @@ class ContaAcessoSecurityTest {
     }
 
     @Test
-    void devePermitirCadastroDePessoaSemAutenticacao() throws Exception {
-
-        String json = """
-                {
-                    "nome": "Heytor Eduardo",
-                    "email": "heytor@example.com",
-                    "cpf": "52998224725"
-                }
-                """;
+    void deveExigirAutenticacaoParaCadastrarPessoa() throws Exception {
 
         mockMvc.perform(post("/api/pessoas")
                 .contentType(MediaType.APPLICATION_JSON)
-                .content(json))
+                .content(JSON_PESSOA))
+            .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void devePermitirOperadorCadastrarPessoa() throws Exception {
+        criarConta("heytor");
+
+        mockMvc.perform(post("/api/pessoas")
+                .header(HttpHeaders.AUTHORIZATION, bearer(login("heytor", SENHA)))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(JSON_PESSOA))
             .andExpect(status().isCreated());
     }
 
     @Test
     void deveCadastrarContaGuardandoHashSemExporSenha() throws Exception {
+        criarAdministrador("administrador");
+        String token = login("administrador", SENHA);
         Pessoa pessoa = criarPessoa("heytor@example.com", "52998224725");
 
         String json = """
@@ -185,6 +210,7 @@ class ContaAcessoSecurityTest {
                 """.formatted(pessoa.getId(), SENHA);
 
         mockMvc.perform(post("/api/contas-acesso")
+                .header(HttpHeaders.AUTHORIZATION, bearer(token))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(json))
             .andExpect(status().isCreated())
@@ -208,6 +234,8 @@ class ContaAcessoSecurityTest {
 
     @Test
     void deveRetornar400QuandoSenhaCurta() throws Exception {
+        criarAdministrador("administrador");
+        String token = login("administrador", SENHA);
         Pessoa pessoa = criarPessoa("heytor@example.com", "52998224725");
 
         String json = """
@@ -219,6 +247,7 @@ class ContaAcessoSecurityTest {
                 """.formatted(pessoa.getId());
 
         mockMvc.perform(post("/api/contas-acesso")
+                .header(HttpHeaders.AUTHORIZATION, bearer(token))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(json))
             .andExpect(status().isBadRequest())
@@ -523,5 +552,182 @@ class ContaAcessoSecurityTest {
                         }
                         """))
             .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void deveEmitirTokenComPerfisDoAdministrador() throws Exception {
+        criarAdministrador("administrador");
+
+        Jwt jwt = jwtDecoder.decode(login("administrador", SENHA));
+
+        assertEquals(
+            List.of("ADMINISTRADOR", "OPERADOR"),
+            jwt.getClaimAsStringList("perfis"));
+    }
+
+    @Test
+    void deveNegarCriacaoDeContaSemTokenEParaOperador() throws Exception {
+        criarConta("heytor");
+        Pessoa pessoa = criarPessoa("bruno@example.com", "11144477735");
+        String json = """
+                {
+                    "pessoaId": %d,
+                    "login": "bruno",
+                    "senha": "%s"
+                }
+                """.formatted(pessoa.getId(), SENHA);
+
+        mockMvc.perform(post("/api/contas-acesso")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json))
+            .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(post("/api/contas-acesso")
+                .header(HttpHeaders.AUTHORIZATION, bearer(login("heytor", SENHA)))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json))
+            .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void deveRestringirExclusaoAoAdministrador() throws Exception {
+        criarConta("heytor");
+        criarAdministrador("administrador");
+
+        mockMvc.perform(delete("/api/produtos/999999"))
+            .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(delete("/api/produtos/999999")
+                .header(HttpHeaders.AUTHORIZATION, bearer(login("heytor", SENHA))))
+            .andExpect(status().isForbidden());
+
+        mockMvc.perform(delete("/api/produtos/999999")
+                .header(HttpHeaders.AUTHORIZATION,
+                    bearer(login("administrador", SENHA))))
+            .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void deveNegarRotaForaDaApiMesmoComTokenValido() throws Exception {
+        criarAdministrador("administrador");
+
+        mockMvc.perform(get("/rota-inexistente")
+                .header(HttpHeaders.AUTHORIZATION,
+                    bearer(login("administrador", SENHA))))
+            .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void deveAlterarPerfisEExigirNovoLoginParaRefletirNoToken() throws Exception {
+        criarAdministrador("administrador");
+        ContaAcesso operador = criarConta("heytor");
+        String tokenAntigo = login("heytor", SENHA);
+
+        mockMvc.perform(put("/api/contas-acesso/{id}/perfis", operador.getId())
+                .header(HttpHeaders.AUTHORIZATION,
+                    bearer(login("administrador", SENHA)))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {
+                            "perfis": ["OPERADOR", "ADMINISTRADOR"]
+                        }
+                        """))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.login").value("heytor"))
+            .andExpect(jsonPath("$.perfis.length()").value(2));
+
+        mockMvc.perform(put("/api/contas-acesso/{id}/status", operador.getId())
+                .header(HttpHeaders.AUTHORIZATION, bearer(tokenAntigo))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"status\": \"ATIVA\"}"))
+            .andExpect(status().isForbidden());
+
+        mockMvc.perform(put("/api/contas-acesso/{id}/status", operador.getId())
+                .header(HttpHeaders.AUTHORIZATION, bearer(login("heytor", SENHA)))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"status\": \"ATIVA\"}"))
+            .andExpect(status().isOk());
+    }
+
+    @Test
+    void deveNegarAlteracaoDePerfisParaOperadorESemToken() throws Exception {
+        ContaAcesso operador = criarConta("heytor");
+        String json = "{\"perfis\": [\"ADMINISTRADOR\"]}";
+
+        mockMvc.perform(put("/api/contas-acesso/{id}/perfis", operador.getId())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json))
+            .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(put("/api/contas-acesso/{id}/perfis", operador.getId())
+                .header(HttpHeaders.AUTHORIZATION, bearer(login("heytor", SENHA)))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json))
+            .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void deveRetornar400QuandoPerfisSaoVaziosOuDesconhecidos() throws Exception {
+        criarAdministrador("administrador");
+        ContaAcesso operador = criarConta("heytor");
+        String token = login("administrador", SENHA);
+
+        for (String json : new String[] {
+                "{\"perfis\": []}",
+                "{\"perfis\": [\"SUPERUSUARIO\"]}"}) {
+            mockMvc.perform(put("/api/contas-acesso/{id}/perfis", operador.getId())
+                    .header(HttpHeaders.AUTHORIZATION, bearer(token))
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(json))
+                .andExpect(status().isBadRequest());
+        }
+    }
+
+    @Test
+    void deveBloquearOutraContaENegarBloqueioDaPropriaConta() throws Exception {
+        ContaAcesso administrador = criarAdministrador("administrador");
+        ContaAcesso operador = criarConta("heytor");
+        String token = login("administrador", SENHA);
+
+        mockMvc.perform(put("/api/contas-acesso/{id}/status", operador.getId())
+                .header(HttpHeaders.AUTHORIZATION, bearer(token))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"status\": \"BLOQUEADA\"}"))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.status").value("BLOQUEADA"));
+
+        assertEquals(StatusContaAcesso.BLOQUEADA, operador.getStatus());
+
+        mockMvc.perform(put("/api/contas-acesso/{id}/status", administrador.getId())
+                .header(HttpHeaders.AUTHORIZATION, bearer(token))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"status\": \"BLOQUEADA\"}"))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.message")
+                .value("O administrador não pode bloquear a própria conta"));
+    }
+
+    @Test
+    void deveNegarRemocaoDoProprioPerfilAdministrativo() throws Exception {
+        ContaAcesso administrador = criarAdministrador("administrador");
+
+        mockMvc.perform(put("/api/contas-acesso/{id}/perfis", administrador.getId())
+                .header(HttpHeaders.AUTHORIZATION,
+                    bearer(login("administrador", SENHA)))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"perfis\": [\"OPERADOR\"]}"))
+            .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void deveRetornar404AoAlterarContaInexistente() throws Exception {
+        criarAdministrador("administrador");
+
+        mockMvc.perform(put("/api/contas-acesso/{id}/status", 999999)
+                .header(HttpHeaders.AUTHORIZATION,
+                    bearer(login("administrador", SENHA)))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"status\": \"ATIVA\"}"))
+            .andExpect(status().isNotFound());
     }
 }

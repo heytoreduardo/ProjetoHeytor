@@ -1,22 +1,28 @@
 package com.curso.hefishing.service;
 
 import com.curso.hefishing.domain.ContaAcesso;
+import com.curso.hefishing.domain.PerfilAcesso;
 import com.curso.hefishing.domain.Pessoa;
+import com.curso.hefishing.domain.StatusContaAcesso;
 import com.curso.hefishing.repository.PessoaRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
+import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 @SpringBootTest
 @ActiveProfiles("test")
 @Transactional
+@WithMockUser(username = "administrador", roles = "ADMINISTRADOR")
 class ContaAcessoServiceTest {
 
     private static final String SENHA = "isca-viva-no-rio-2026";
@@ -161,6 +167,128 @@ class ContaAcessoServiceTest {
         assertThrows(
                 RecursoNaoEncontradoException.class,
                 () -> contaAcessoService.buscarPorLogin("ninguem")
+        );
+    }
+
+    @Test
+    @WithMockUser(username = "heytor", roles = "OPERADOR")
+    void deveNegarOperacoesAdministrativasParaOperador() {
+        Pessoa pessoa = criarPessoa("heytor@example.com", "52998224725");
+
+        assertThrows(
+                AccessDeniedException.class,
+                () -> contaAcessoService.cadastrar(pessoa.getId(), "heytor", SENHA)
+        );
+        assertThrows(
+                AccessDeniedException.class,
+                () -> contaAcessoService.alterarPerfis(
+                        1L, Set.of(PerfilAcesso.OPERADOR), "heytor")
+        );
+        assertThrows(
+                AccessDeniedException.class,
+                () -> contaAcessoService.alterarStatus(
+                        1L, StatusContaAcesso.BLOQUEADA, "heytor")
+        );
+    }
+
+    @Test
+    void deveAlterarPerfisEStatusDeOutraConta() {
+        Pessoa pessoa = criarPessoa("heytor@example.com", "52998224725");
+        ContaAcesso conta = contaAcessoService.cadastrar(
+                pessoa.getId(), "heytor", SENHA);
+
+        contaAcessoService.alterarStatus(
+                conta.getId(), StatusContaAcesso.BLOQUEADA, "administrador");
+
+        assertEquals(StatusContaAcesso.BLOQUEADA, conta.getStatus());
+
+        contaAcessoService.alterarStatus(
+                conta.getId(), StatusContaAcesso.ATIVA, "administrador");
+        contaAcessoService.alterarPerfis(
+                conta.getId(),
+                Set.of(PerfilAcesso.OPERADOR, PerfilAcesso.ADMINISTRADOR),
+                "administrador"
+        );
+
+        assertEquals(StatusContaAcesso.ATIVA, conta.getStatus());
+        assertTrue(conta.possuiPerfil(PerfilAcesso.ADMINISTRADOR));
+    }
+
+    @Test
+    void deveRejeitarPerfisVaziosEStatusNulo() {
+        Pessoa pessoa = criarPessoa("heytor@example.com", "52998224725");
+        ContaAcesso conta = contaAcessoService.cadastrar(
+                pessoa.getId(), "heytor", SENHA);
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> contaAcessoService.alterarPerfis(
+                        conta.getId(), Set.of(), "administrador")
+        );
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> contaAcessoService.alterarStatus(
+                        conta.getId(), null, "administrador")
+        );
+    }
+
+    @Test
+    void deveProtegerOUltimoAdministradorAtivo() {
+        Pessoa pessoa = criarPessoa("heytor@example.com", "52998224725");
+        ContaAcesso unico = contaAcessoService.cadastrar(
+                pessoa.getId(), "heytor", SENHA);
+        contaAcessoService.alterarPerfis(
+                unico.getId(), Set.of(PerfilAcesso.ADMINISTRADOR), "administrador");
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> contaAcessoService.alterarStatus(
+                        unico.getId(), StatusContaAcesso.BLOQUEADA, "administrador")
+        );
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> contaAcessoService.alterarPerfis(
+                        unico.getId(), Set.of(PerfilAcesso.OPERADOR), "administrador")
+        );
+
+        Pessoa outra = criarPessoa("bruno@example.com", "11144477735");
+        ContaAcesso segundo = contaAcessoService.cadastrar(
+                outra.getId(), "bruno", SENHA);
+        contaAcessoService.alterarPerfis(
+                segundo.getId(), Set.of(PerfilAcesso.ADMINISTRADOR), "administrador");
+
+        contaAcessoService.alterarStatus(
+                unico.getId(), StatusContaAcesso.BLOQUEADA, "administrador");
+
+        assertEquals(StatusContaAcesso.BLOQUEADA, unico.getStatus());
+    }
+
+    @Test
+    void deveImpedirQueOAdministradorRemovaOProprioPerfil() {
+        Pessoa pessoa = criarPessoa("heytor@example.com", "52998224725");
+        ContaAcesso conta = contaAcessoService.cadastrar(
+                pessoa.getId(), "heytor", SENHA);
+        contaAcessoService.alterarPerfis(
+                conta.getId(), Set.of(PerfilAcesso.ADMINISTRADOR), "administrador");
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> contaAcessoService.alterarPerfis(
+                        conta.getId(), Set.of(PerfilAcesso.OPERADOR), "Heytor")
+        );
+    }
+
+    @Test
+    void deveLancarExcecaoAoAlterarContaInexistente() {
+        assertThrows(
+                RecursoNaoEncontradoException.class,
+                () -> contaAcessoService.alterarPerfis(
+                        999999L, Set.of(PerfilAcesso.OPERADOR), "administrador")
+        );
+        assertThrows(
+                RecursoNaoEncontradoException.class,
+                () -> contaAcessoService.alterarStatus(
+                        999999L, StatusContaAcesso.ATIVA, "administrador")
         );
     }
 }

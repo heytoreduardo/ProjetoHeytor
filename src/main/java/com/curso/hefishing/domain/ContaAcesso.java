@@ -66,6 +66,24 @@ public class ContaAcesso {
                 "Hash da senha é obrigatório");
     }
 
+    public void substituirPerfis(Set<PerfilAcesso> novosPerfis) {
+        if (novosPerfis == null || novosPerfis.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "A conta deve possuir ao menos um perfil");
+        }
+
+        this.perfis.clear();
+        this.perfis.addAll(novosPerfis);
+    }
+
+    public void concederPerfil(PerfilAcesso perfil) {
+        this.perfis.add(Objects.requireNonNull(perfil, "Perfil é obrigatório"));
+    }
+
+    public boolean possuiPerfil(PerfilAcesso perfil) {
+        return perfis.contains(perfil);
+    }
+
     public void bloquear() {
         this.status = StatusContaAcesso.BLOQUEADA;
     }
