@@ -5,6 +5,7 @@ import com.curso.hefishing.domain.PerfilAcesso;
 import com.curso.hefishing.domain.Pessoa;
 import com.curso.hefishing.domain.Status;
 import com.curso.hefishing.domain.StatusContaAcesso;
+import com.curso.hefishing.domain.TipoEventoSeguranca;
 import com.curso.hefishing.repository.ContaAcessoRepository;
 import com.curso.hefishing.repository.PessoaRepository;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -24,19 +25,26 @@ public class ContaAcessoService {
     private final ContaAcessoRepository contaAcessoRepository;
     private final PessoaRepository pessoaRepository;
     private final PasswordEncoder passwordEncoder;
+    private final AuditoriaSegurancaService auditoriaService;
 
     public ContaAcessoService(
             ContaAcessoRepository contaAcessoRepository,
             PessoaRepository pessoaRepository,
-            PasswordEncoder passwordEncoder) {
+            PasswordEncoder passwordEncoder,
+            AuditoriaSegurancaService auditoriaService) {
         this.contaAcessoRepository = contaAcessoRepository;
         this.pessoaRepository = pessoaRepository;
         this.passwordEncoder = passwordEncoder;
+        this.auditoriaService = auditoriaService;
     }
 
     @Transactional
     @PreAuthorize("hasRole('ADMINISTRADOR')")
-    public ContaAcesso cadastrar(Long pessoaId, String login, String senha) {
+    public ContaAcesso cadastrar(
+            Long pessoaId,
+            String login,
+            String senha,
+            String loginAdministrador) {
         validarSenha(senha);
 
         Pessoa pessoa = pessoaRepository.findById(pessoaId)
@@ -64,7 +72,17 @@ public class ContaAcessoService {
             throw new RecursoDuplicadoException("Login já cadastrado");
         }
 
-        return contaAcessoRepository.save(conta);
+        ContaAcesso salva = contaAcessoRepository.save(conta);
+
+        auditoriaService.registrar(
+                TipoEventoSeguranca.CONTA_CRIADA,
+                buscarContaId(loginAdministrador),
+                salva.getId(),
+                null,
+                null
+        );
+
+        return salva;
     }
 
     @Transactional(readOnly = true)
@@ -92,6 +110,14 @@ public class ContaAcessoService {
         }
 
         conta.alterarSenha(passwordEncoder.encode(novaSenha));
+
+        auditoriaService.registrar(
+                TipoEventoSeguranca.SENHA_ALTERADA,
+                conta.getId(),
+                conta.getId(),
+                null,
+                null
+        );
     }
 
     @Transactional
@@ -119,6 +145,14 @@ public class ContaAcessoService {
         }
 
         conta.substituirPerfis(perfis);
+
+        auditoriaService.registrar(
+                TipoEventoSeguranca.PERFIS_ALTERADOS,
+                buscarContaId(loginAdministrador),
+                conta.getId(),
+                null,
+                null
+        );
 
         return conta;
     }
@@ -157,6 +191,14 @@ public class ContaAcessoService {
             conta.bloquear();
         }
 
+        auditoriaService.registrar(
+                TipoEventoSeguranca.STATUS_ALTERADO,
+                buscarContaId(loginAdministrador),
+                conta.getId(),
+                null,
+                null
+        );
+
         return conta;
     }
 
@@ -165,6 +207,12 @@ public class ContaAcessoService {
                 .orElseThrow(() -> new RecursoNaoEncontradoException(
                         "Conta de acesso não encontrada"
                 ));
+    }
+
+    private Long buscarContaId(String login) {
+        return contaAcessoRepository.findByLoginIgnoreCase(login)
+                .map(ContaAcesso::getId)
+                .orElse(null);
     }
 
     private long quantidadeAdministradoresAtivos() {

@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class AutenticacaoServiceTest {
 
     private static final String SENHA = "isca-viva-no-rio-2026";
+    private static final String ORIGEM = "127.0.0.1";
 
     @Autowired
     private AutenticacaoService autenticacaoService;
@@ -37,14 +38,14 @@ class AutenticacaoServiceTest {
                         "52998224725", LocalDate.now())
         );
 
-        contaAcessoService.cadastrar(pessoa.getId(), login, SENHA);
+        contaAcessoService.cadastrar(pessoa.getId(), login, SENHA, "administrador");
     }
 
     @Test
     void deveEmitirTokenComValidadeDe30Minutos() {
         criarConta("heytor");
 
-        TokensAutenticacao tokens = autenticacaoService.autenticar("heytor", SENHA);
+        TokensAutenticacao tokens = autenticacaoService.autenticar("heytor", SENHA, ORIGEM);
 
         assertFalse(tokens.acesso().valor().isBlank());
         assertEquals(1800, tokens.acesso().duracaoSegundos());
@@ -59,7 +60,7 @@ class AutenticacaoServiceTest {
 
         CredenciaisInvalidasException ex = assertThrows(
                 CredenciaisInvalidasException.class,
-                () -> autenticacaoService.autenticar("heytor", "senha-errada-2026")
+                () -> autenticacaoService.autenticar("heytor", "senha-errada-2026", ORIGEM)
         );
 
         assertEquals("Login ou senha inválidos", ex.getMessage());
@@ -69,7 +70,7 @@ class AutenticacaoServiceTest {
     void deveRejeitarLoginInexistenteComMesmaMensagem() {
         CredenciaisInvalidasException ex = assertThrows(
                 CredenciaisInvalidasException.class,
-                () -> autenticacaoService.autenticar("ninguem", SENHA)
+                () -> autenticacaoService.autenticar("ninguem", SENHA, ORIGEM)
         );
 
         assertEquals("Login ou senha inválidos", ex.getMessage());

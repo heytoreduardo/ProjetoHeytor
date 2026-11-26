@@ -49,7 +49,8 @@ class ContaAcessoServiceTest {
         ContaAcesso conta = contaAcessoService.cadastrar(
                 pessoa.getId(),
                 "Heytor.Eduardo",
-                SENHA
+                SENHA,
+                "administrador"
         );
 
         assertNotNull(conta.getId());
@@ -65,9 +66,9 @@ class ContaAcessoServiceTest {
         Pessoa segunda = criarPessoa("bruno@example.com", "11144477735");
 
         ContaAcesso contaPrimeira = contaAcessoService.cadastrar(
-                primeira.getId(), "heytor", SENHA);
+                primeira.getId(), "heytor", SENHA, "administrador");
         ContaAcesso contaSegunda = contaAcessoService.cadastrar(
-                segunda.getId(), "bruno", SENHA);
+                segunda.getId(), "bruno", SENHA, "administrador");
 
         assertNotEquals(
                 contaPrimeira.getSenhaHash(),
@@ -80,11 +81,11 @@ class ContaAcessoServiceTest {
         Pessoa primeira = criarPessoa("heytor@example.com", "52998224725");
         Pessoa segunda = criarPessoa("bruno@example.com", "11144477735");
 
-        contaAcessoService.cadastrar(primeira.getId(), "heytor", SENHA);
+        contaAcessoService.cadastrar(primeira.getId(), "heytor", SENHA, "administrador");
 
         assertThrows(
                 RecursoDuplicadoException.class,
-                () -> contaAcessoService.cadastrar(segunda.getId(), "HEYTOR", SENHA)
+                () -> contaAcessoService.cadastrar(segunda.getId(), "HEYTOR", SENHA, "administrador")
         );
     }
 
@@ -92,11 +93,11 @@ class ContaAcessoServiceTest {
     void deveImpedirSegundaContaParaMesmaPessoa() {
         Pessoa pessoa = criarPessoa("heytor@example.com", "52998224725");
 
-        contaAcessoService.cadastrar(pessoa.getId(), "heytor", SENHA);
+        contaAcessoService.cadastrar(pessoa.getId(), "heytor", SENHA, "administrador");
 
         assertThrows(
                 RecursoDuplicadoException.class,
-                () -> contaAcessoService.cadastrar(pessoa.getId(), "heytor.dois", SENHA)
+                () -> contaAcessoService.cadastrar(pessoa.getId(), "heytor.dois", SENHA, "administrador")
         );
     }
 
@@ -104,7 +105,7 @@ class ContaAcessoServiceTest {
     void deveRejeitarPessoaInexistenteEPessoaInativa() {
         assertThrows(
                 RecursoNaoEncontradoException.class,
-                () -> contaAcessoService.cadastrar(999999L, "heytor", SENHA)
+                () -> contaAcessoService.cadastrar(999999L, "heytor", SENHA, "administrador")
         );
 
         Pessoa inativa = criarPessoa("heytor@example.com", "52998224725");
@@ -112,7 +113,7 @@ class ContaAcessoServiceTest {
 
         assertThrows(
                 IllegalArgumentException.class,
-                () -> contaAcessoService.cadastrar(inativa.getId(), "heytor", SENHA)
+                () -> contaAcessoService.cadastrar(inativa.getId(), "heytor", SENHA, "administrador")
         );
     }
 
@@ -122,19 +123,19 @@ class ContaAcessoServiceTest {
 
         assertThrows(
                 IllegalArgumentException.class,
-                () -> contaAcessoService.cadastrar(pessoa.getId(), "heytor", "curta")
+                () -> contaAcessoService.cadastrar(pessoa.getId(), "heytor", "curta", "administrador")
         );
         assertThrows(
                 IllegalArgumentException.class,
                 () -> contaAcessoService.cadastrar(
-                        pessoa.getId(), "heytor", "ã".repeat(40))
+                        pessoa.getId(), "heytor", "ã".repeat(40), "administrador")
         );
     }
 
     @Test
     void deveAlterarSenhaQuandoSenhaAtualEstaCorreta() {
         Pessoa pessoa = criarPessoa("heytor@example.com", "52998224725");
-        contaAcessoService.cadastrar(pessoa.getId(), "heytor", SENHA);
+        contaAcessoService.cadastrar(pessoa.getId(), "heytor", SENHA, "administrador");
 
         contaAcessoService.alterarSenha(
                 "heytor", SENHA, "molinete-leve-na-pedra-2026");
@@ -149,7 +150,7 @@ class ContaAcessoServiceTest {
     @Test
     void deveRejeitarAlteracaoComSenhaAtualIncorretaOuNovaSenhaIgual() {
         Pessoa pessoa = criarPessoa("heytor@example.com", "52998224725");
-        contaAcessoService.cadastrar(pessoa.getId(), "heytor", SENHA);
+        contaAcessoService.cadastrar(pessoa.getId(), "heytor", SENHA, "administrador");
 
         assertThrows(
                 IllegalArgumentException.class,
@@ -177,7 +178,7 @@ class ContaAcessoServiceTest {
 
         assertThrows(
                 AccessDeniedException.class,
-                () -> contaAcessoService.cadastrar(pessoa.getId(), "heytor", SENHA)
+                () -> contaAcessoService.cadastrar(pessoa.getId(), "heytor", SENHA, "administrador")
         );
         assertThrows(
                 AccessDeniedException.class,
@@ -195,7 +196,7 @@ class ContaAcessoServiceTest {
     void deveAlterarPerfisEStatusDeOutraConta() {
         Pessoa pessoa = criarPessoa("heytor@example.com", "52998224725");
         ContaAcesso conta = contaAcessoService.cadastrar(
-                pessoa.getId(), "heytor", SENHA);
+                pessoa.getId(), "heytor", SENHA, "administrador");
 
         contaAcessoService.alterarStatus(
                 conta.getId(), StatusContaAcesso.BLOQUEADA, "administrador");
@@ -218,7 +219,7 @@ class ContaAcessoServiceTest {
     void deveRejeitarPerfisVaziosEStatusNulo() {
         Pessoa pessoa = criarPessoa("heytor@example.com", "52998224725");
         ContaAcesso conta = contaAcessoService.cadastrar(
-                pessoa.getId(), "heytor", SENHA);
+                pessoa.getId(), "heytor", SENHA, "administrador");
 
         assertThrows(
                 IllegalArgumentException.class,
@@ -236,7 +237,7 @@ class ContaAcessoServiceTest {
     void deveProtegerOUltimoAdministradorAtivo() {
         Pessoa pessoa = criarPessoa("heytor@example.com", "52998224725");
         ContaAcesso unico = contaAcessoService.cadastrar(
-                pessoa.getId(), "heytor", SENHA);
+                pessoa.getId(), "heytor", SENHA, "administrador");
         contaAcessoService.alterarPerfis(
                 unico.getId(), Set.of(PerfilAcesso.ADMINISTRADOR), "administrador");
 
@@ -253,7 +254,7 @@ class ContaAcessoServiceTest {
 
         Pessoa outra = criarPessoa("bruno@example.com", "11144477735");
         ContaAcesso segundo = contaAcessoService.cadastrar(
-                outra.getId(), "bruno", SENHA);
+                outra.getId(), "bruno", SENHA, "administrador");
         contaAcessoService.alterarPerfis(
                 segundo.getId(), Set.of(PerfilAcesso.ADMINISTRADOR), "administrador");
 
@@ -267,7 +268,7 @@ class ContaAcessoServiceTest {
     void deveImpedirQueOAdministradorRemovaOProprioPerfil() {
         Pessoa pessoa = criarPessoa("heytor@example.com", "52998224725");
         ContaAcesso conta = contaAcessoService.cadastrar(
-                pessoa.getId(), "heytor", SENHA);
+                pessoa.getId(), "heytor", SENHA, "administrador");
         contaAcessoService.alterarPerfis(
                 conta.getId(), Set.of(PerfilAcesso.ADMINISTRADOR), "administrador");
 

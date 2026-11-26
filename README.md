@@ -22,7 +22,7 @@ Nos produtos são controladas informações como:
 * status;
 * valor total em estoque.
 
-O projeto foi desenvolvido seguindo as etapas das Aulas 00 a 16.
+O projeto foi desenvolvido seguindo as etapas das Aulas 00 a 17.
 
 ## Andamento das aulas
 
@@ -45,6 +45,7 @@ O projeto foi desenvolvido seguindo as etapas das Aulas 00 a 16.
 | 14   | Autorização por perfis                | Concluída |
 | 15   | Testes e cobertura com JaCoCo         | Concluída |
 | 16   | Refresh token e ciclo da sessão       | Concluída |
+| 17   | Auditoria e proteção do login         | Concluída |
 
 ---
 
@@ -232,6 +233,32 @@ O JWT já emitido continua válido até expirar, mesmo depois do logout ou do bl
 
 ---
 
+## Aula 17
+
+A Aula 17 acrescentou ao login uma proteção contra tentativas repetidas e uma trilha de eventos de segurança:
+
+* as falhas de login passaram a ser contadas por `login`, e a quinta falha dentro de 15 minutos bloqueia novas tentativas por 15 minutos, sem consultar a senha enquanto o bloqueio durar;
+* os três valores são configuráveis em `AUTH_MAX_FAILED_ATTEMPTS` (5), `AUTH_FAILURE_WINDOW` (`PT15M`) e `AUTH_LOCK_DURATION` (`PT15M`), e `ProtecaoAutenticacaoProperties` impede a aplicação de iniciar com valores inválidos;
+* o contador fica em `protecao_autenticacao` e é associado ao hash SHA-256 do login, normalizado com `trim` e minúsculas, então `HEYTOR` e `heytor` compartilham a mesma contagem, o login não é gravado em texto e o login inexistente também é contado;
+* a resposta continua sendo 401 com `Login ou senha inválidos` para login inexistente, senha errada, conta bloqueada e bloqueio temporário, para não revelar quais contas existem;
+* uma falha fora da janela reinicia a contagem, o bloqueio termina exatamente no instante `bloqueadaAte` e um login válido zera as falhas;
+* o bloqueio temporário não altera `StatusContaAcesso`, que continua sendo a decisão administrativa de bloquear uma conta;
+* a atualização do contador usa `INSERT ... ON CONFLICT DO NOTHING` e uma busca com `PESSIMISTIC_WRITE`, para que falhas simultâneas não percam contagem, e esse `ON CONFLICT` é próprio do PostgreSQL;
+* a falha é registrada em um método transacional de outro bean, que confirma antes de o login responder 401, senão o contador seria desfeito junto com a exceção;
+* `EventoSeguranca` guarda tipo, instante, conta que agiu, conta afetada, hash do login e endereço de origem, e o tipo é um enum fechado (`TipoEventoSeguranca`) com os 12 eventos de login, bloqueio, conta, refresh e logout;
+* o evento nunca recebe senha, token, hash de refresh token ou login em texto, o endereço de origem recusa quebra de linha e tem no máximo 45 caracteres, e o hash do login deve ter 64 caracteres hexadecimais;
+* a origem é `getRemoteAddr()`, e o cabeçalho `X-Forwarded-For` não é lido porque qualquer cliente pode forjá-lo, então atrás de um proxy aparecerá o endereço do proxy;
+* login, bloqueio, recusa por bloqueio, criação de conta, troca de senha, alteração de perfis, alteração de status, refresh, logout e logout global geram eventos;
+* os eventos de conta ficam na mesma transação da alteração, então se a alteração falhar o evento também não é gravado, e `ContaAcessoService.cadastrar` passou a receber o login do administrador, como já faziam `alterarPerfis` e `alterarStatus`;
+* novo endpoint `GET /api/auditoria-seguranca`, só para `ADMINISTRADOR` na cadeia HTTP e no `@PreAuthorize` do service, com filtro por `tipo`, paginação e ordenação por `id`, `tipo` ou `ocorridoEm`, e o `EventoSegurancaResponse` não expõe o hash do login;
+* não existe endpoint para criar, alterar ou excluir eventos;
+* novo changelog `008-auditoria-protecao-autenticacao.yaml`, com as duas tabelas, as restrições `CHECK` e os índices por tipo, ator e alvo;
+* o OpenAPI, os testes e a collection do Postman da Aula 17 cobrem a nova consulta.
+
+A proteção é por login e não por origem, então não impede um mesmo palpite de senha contra muitos logins, nem um ataque distribuído, e quem conhece o login de outra pessoa consegue bloqueá-la por 15 minutos. Também não há limite global, limpeza de contadores antigos nem prazo de retenção dos eventos, e um login diferente a cada tentativa cria uma linha nova em `protecao_autenticacao`. O endereço IP é dado pessoal, e a trilha gravada pela própria aplicação ajuda na investigação, mas não prova autoria.
+
+---
+
 ## Tecnologias
 
 * Java 21
@@ -319,6 +346,9 @@ Contém as classes principais do sistema:
 * `PerfilAcesso`
 * `SessaoRefreshToken`
 * `MotivoRevogacaoRefreshToken`
+* `ProtecaoAutenticacao`
+* `EventoSeguranca`
+* `TipoEventoSeguranca`
 
 ### Repository
 
@@ -333,6 +363,8 @@ Responsável pelo acesso ao banco através do Spring Data JPA:
 * `VendaRepository`
 * `ContaAcessoRepository`
 * `SessaoRefreshTokenRepository`
+* `ProtecaoAutenticacaoRepository`
+* `EventoSegurancaRepository`
 
 ### Service
 
@@ -348,6 +380,8 @@ Contém as regras de negócio e as operações com o banco:
 * `ContaAcessoService`
 * `AutenticacaoService`
 * `SessaoAutenticacaoService`
+* `ProtecaoAutenticacaoService`
+* `AuditoriaSegurancaService`
 * `TokenService`
 
 Também são utilizadas exceções para situações como recurso não encontrado e cadastro duplicado.
@@ -361,6 +395,7 @@ Contém a configuração do contrato OpenAPI, da segurança e do JWT:
 * `JwtConfig`
 * `JwtProperties`
 * `RefreshTokenProperties`
+* `ProtecaoAutenticacaoProperties`
 
 ### Security
 
@@ -411,6 +446,7 @@ Changelogs principais:
 005-pessoas-clientes-vendas.yaml
 006-contas-acesso.yaml
 007-sessoes-refresh-token.yaml
+008-auditoria-protecao-autenticacao.yaml
 ```
 
 O Hibernate está configurado para validar a estrutura do banco, enquanto o Liquibase é responsável pelas alterações do schema.
@@ -435,11 +471,19 @@ app.security.jwt.secret=${JWT_SECRET}
 
 Cada ambiente deve gerar a sua chave, por exemplo com `openssl rand -base64 32`, e colocá-la no `.env` local. Nos testes é usada uma chave fixa, que existe somente no `application-test.properties`.
 
-Os limites de tempo do refresh token também podem ser definidos no `.env`, e não são segredos:
+Os limites de tempo do refresh token podem ser definidos no `.env`, e não são segredos:
 
 ```properties
 REFRESH_TOKEN_IDLE_TIMEOUT=PT30M
 REFRESH_TOKEN_ABSOLUTE_EXPIRATION=PT8H
+```
+
+O mesmo vale para a política de bloqueio do login:
+
+```properties
+AUTH_MAX_FAILED_ATTEMPTS=5
+AUTH_FAILURE_WINDOW=PT15M
+AUTH_LOCK_DURATION=PT15M
 ```
 
 O arquivo `.env.example` serve apenas como referência para as variáveis utilizadas.
@@ -520,12 +564,12 @@ Para gerar também o relatório de cobertura e aplicar o limite mínimo:
 
 O relatório fica em `target/site/jacoco/index.html`.
 
-Atualmente o projeto possui 290 testes e todos estão passando.
+Atualmente o projeto possui 326 testes e todos estão passando.
 
 Resultado esperado:
 
 ```text
-Tests run: 290, Failures: 0, Errors: 0, Skipped: 0
+Tests run: 326, Failures: 0, Errors: 0, Skipped: 0
 
 BUILD SUCCESS
 ```
@@ -628,6 +672,41 @@ POST http://localhost:8080/api/autenticacao/logout-todos
 
 Exige o Bearer e revoga todas as sessões da conta autenticada, com resposta 204.
 
+### Bloqueio temporário do login
+
+Depois de 5 falhas consecutivas de um mesmo login em 15 minutos, as tentativas seguintes são recusadas por 15 minutos, inclusive com a senha correta. A resposta é sempre a mesma 401 `Login ou senha inválidos`, para que o cliente não consiga distinguir login inexistente, senha errada e bloqueio. Um login válido antes do limite zera as falhas.
+
+### Consultar a auditoria de segurança
+
+```http
+GET http://localhost:8080/api/auditoria-seguranca?tipo=LOGIN_FALHA&page=0&size=20
+```
+
+Exige o perfil `ADMINISTRADOR`: sem token a resposta é 401 e com `OPERADOR` é 403. Os eventos vêm do mais recente para o mais antigo, e `tipo` é opcional.
+
+```json
+{
+  "conteudo": [
+    {
+      "id": 42,
+      "tipo": "LOGIN_FALHA",
+      "ocorridoEm": "2026-11-26T21:00:00Z",
+      "atorContaId": null,
+      "alvoContaId": null,
+      "enderecoOrigem": "127.0.0.1"
+    }
+  ],
+  "pagina": 0,
+  "tamanho": 20,
+  "totalElementos": 1,
+  "totalPaginas": 1,
+  "primeira": true,
+  "ultima": true
+}
+```
+
+Os tipos são `LOGIN_SUCESSO`, `LOGIN_FALHA`, `LOGIN_RECUSADO_BLOQUEIO`, `BLOQUEIO_TEMPORARIO_ATIVADO`, `CONTA_CRIADA`, `SENHA_ALTERADA`, `PERFIS_ALTERADOS`, `STATUS_ALTERADO`, `REFRESH_SUCESSO`, `REFRESH_FALHA`, `LOGOUT` e `LOGOUT_GLOBAL`. Pode-se ordenar por `id`, `tipo` e `ocorridoEm`, e qualquer outro campo retorna 400.
+
 | Operação                                                        | OPERADOR | ADMINISTRADOR |
 | --------------------------------------------------------------- | :------: | :-----------: |
 | consultar e operar os recursos do negócio                       |    sim   |      sim      |
@@ -636,6 +715,7 @@ Exige o Bearer e revoga todas as sessões da conta autenticada, com resposta 204
 | excluir recursos (`DELETE`)                                     |    não   |      sim      |
 | renovar a sessão e encerrar a sessão atual (refresh token)      |    sim   |      sim      |
 | encerrar todas as sessões da própria conta                      |    sim   |      sim      |
+| consultar a auditoria de segurança                              |    não   |      sim      |
 
 ---
 
@@ -1001,7 +1081,7 @@ A alteração substitui matrícula e função:
 POST /api/autenticacao/login
 ```
 
-A resposta é 200 com o JWT e o refresh token, ou 401 com a mensagem `Login ou senha inválidos`.
+A resposta é 200 com o JWT e o refresh token, ou 401 com a mensagem `Login ou senha inválidos`, inclusive durante o bloqueio temporário por falhas consecutivas.
 
 ### Renovar, encerrar e encerrar todas
 
@@ -1318,7 +1398,10 @@ VendaTest
 ContaAcessoTest
 JwtConfigTest
 RefreshTokenPropertiesTest
+ProtecaoAutenticacaoPropertiesTest
 SessaoRefreshTokenTest
+ProtecaoAutenticacaoTest
+EventoSegurancaTest
 
 ProdutoServiceTest
 GrupoProdutoServiceTest
@@ -1331,6 +1414,7 @@ VendaServiceTransacaoTest
 ContaAcessoServiceTest
 AutenticacaoServiceTest
 SessaoAutenticacaoServiceTest
+ProtecaoAutenticacaoServiceTest
 AdministradorInicialServiceTest
 
 ProdutoControllerTest
@@ -1340,13 +1424,14 @@ PapeisControllerTest
 VendaControllerTest
 ContaAcessoSecurityTest
 CicloTokenApiTest
+ProtecaoAutenticacaoApiTest
 OpenApiDocumentationTest
 ```
 
 Resultado atual:
 
 ```text
-290 testes executados
+326 testes executados
 0 falhas
 0 erros
 
@@ -1388,6 +1473,7 @@ HeFishing - Aula 12.postman_collection.json
 HeFishing - Aula 13.postman_collection.json
 HeFishing - Aula 14.postman_collection.json
 HeFishing - Aula 16.postman_collection.json
+HeFishing - Aula 17.postman_collection.json
 ```
 
 A collection da Aula 08 acrescenta os testes de alteração, status, estoque, pesquisa paginada, exclusão e os cenários 400, 404 e 409. A da Aula 09 verifica o contrato OpenAPI e a Swagger UI. A da Aula 10 gera CPF e CNPJ válidos, cadastra pessoa, cliente, colaborador, produto e venda, mostra o preço histórico do item, finaliza e cancela vendas e confirma que um produto vendido não pode ser excluído.
@@ -1399,6 +1485,8 @@ A da Aula 13 usa Bearer na raiz com a variável `accessToken`, que o login preen
 A da Aula 14 começa com o login do administrador criado pelas variáveis `INITIAL_ADMIN_*`, que devem ser informadas em `adminLogin` e `adminPassword`. Com o token administrativo ela cadastra a pessoa e a conta `OPERADOR`, troca para o token do operador e confere os resultados 403 ao criar conta, excluir produto e alterar perfis. Depois repete os fluxos da Aula 10 como operador, volta ao administrador para excluir o produto vendido, altera os perfis da conta, confere o 400 com perfis vazios e ao bloquear a própria conta, e bloqueia a conta do operador.
 
 A da Aula 16 parte da anterior, guarda o `refreshToken` nos logins e, depois de reativar a conta do operador, executa o ciclo da sessão: renova os tokens, confere o 401 ao reutilizar o refresh token anterior e ao usar o atual da mesma família, faz o logout e confere o 401 na renovação seguinte, confirma que o JWT já emitido ainda funciona e encerra todas as sessões com `logout-todos`.
+
+A da Aula 17 parte da anterior e acrescenta o login com um identificador desconhecido, a consulta de eventos `LOGIN_FALHA` pelo administrador, sem hash, login nem senha na resposta, o 403 da mesma consulta para o operador e o experimento de bloqueio, em que a quinta senha incorreta é seguida de uma senha correta que também recebe 401, e o administrador confere o evento `BLOQUEIO_TEMPORARIO_ATIVADO`. O bloqueio atinge só a conta do operador criada na própria execução.
 
 Elas podem ser importadas no Postman para testar a API em outro computador.
 
@@ -1438,13 +1526,14 @@ aula-13-jwt-bearer-token
 aula-14-autorizacao-perfis
 aula-15-testes-cobertura-jacoco
 aula-16-refresh-token-rotacao
+aula-17-auditoria-protecao-autenticacao
 ```
 
 ---
 
 # Conclusão
 
-O HeFishing foi desenvolvido durante as Aulas 00 a 16, acompanhando a evolução do projeto desde a configuração do ambiente até a API REST com CRUD completo, controle de estoque, consultas paginadas, documentação OpenAPI e registro de vendas com pessoas, clientes e colaboradores controle de concorrência no estoque e autenticação com Spring Security e JWT, autorização por perfis, cobertura de testes com JaCoCo e ciclo de vida dos tokens com refresh token.
+O HeFishing foi desenvolvido durante as Aulas 00 a 17, acompanhando a evolução do projeto desde a configuração do ambiente até a API REST com CRUD completo, controle de estoque, consultas paginadas, documentação OpenAPI e registro de vendas com pessoas, clientes e colaboradores controle de concorrência no estoque e autenticação com Spring Security e JWT, autorização por perfis, cobertura de testes com JaCoCo, ciclo de vida dos tokens com refresh token e auditoria com proteção do login.
 
 Durante o desenvolvimento foram utilizados conceitos de:
 
@@ -1473,12 +1562,13 @@ Durante o desenvolvimento foram utilizados conceitos de:
 * autorização por perfis com regras HTTP e `@PreAuthorize`;
 * testes unitários, de integração e de API, e cobertura com JaCoCo;
 * refresh token opaco com hash, rotação, expiração por inatividade e absoluta, revogação e logout;
+* bloqueio temporário por falhas consecutivas, resposta genérica e eventos de segurança sem dados sensíveis;
 * testes automatizados;
 * MockMvc;
 * Postman;
 * Git e GitHub.
 
-O projeto está concluído até a Aula 16.
+O projeto está concluído até a Aula 17.
 
 ## Projeto acadêmico
 

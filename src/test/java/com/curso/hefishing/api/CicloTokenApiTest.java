@@ -4,7 +4,9 @@ import com.curso.hefishing.domain.ContaAcesso;
 import com.curso.hefishing.domain.MotivoRevogacaoRefreshToken;
 import com.curso.hefishing.domain.Pessoa;
 import com.curso.hefishing.repository.ContaAcessoRepository;
+import com.curso.hefishing.repository.EventoSegurancaRepository;
 import com.curso.hefishing.repository.PessoaRepository;
+import com.curso.hefishing.repository.ProtecaoAutenticacaoRepository;
 import com.curso.hefishing.repository.SessaoRefreshTokenRepository;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.AfterEach;
@@ -49,6 +51,12 @@ class CicloTokenApiTest {
     private SessaoRefreshTokenRepository sessaoRepository;
 
     @Autowired
+    private EventoSegurancaRepository eventoRepository;
+
+    @Autowired
+    private ProtecaoAutenticacaoRepository protecaoRepository;
+
+    @Autowired
     private PasswordEncoder passwordEncoder;
 
     @Autowired
@@ -78,6 +86,8 @@ class CicloTokenApiTest {
 
     @AfterEach
     void limparCenario() {
+        eventoRepository.deleteAll();
+        protecaoRepository.deleteAll();
         sessaoRepository.deleteAll();
         contaAcessoRepository.deleteById(conta.getId());
         pessoaRepository.deleteById(pessoa.getId());

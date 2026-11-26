@@ -7,6 +7,7 @@ import com.curso.hefishing.domain.MotivoRevogacaoRefreshToken;
 import com.curso.hefishing.domain.Pessoa;
 import com.curso.hefishing.domain.SessaoRefreshToken;
 import com.curso.hefishing.repository.ContaAcessoRepository;
+import com.curso.hefishing.repository.EventoSegurancaRepository;
 import com.curso.hefishing.repository.PessoaRepository;
 import com.curso.hefishing.repository.SessaoRefreshTokenRepository;
 import org.junit.jupiter.api.Test;
@@ -52,6 +53,9 @@ class SessaoAutenticacaoServiceTest {
     private SessaoRefreshTokenRepository sessaoRepository;
 
     @Autowired
+    private EventoSegurancaRepository eventoRepository;
+
+    @Autowired
     private JwtEncoder jwtEncoder;
 
     @Autowired
@@ -70,6 +74,7 @@ class SessaoAutenticacaoServiceTest {
                 contaRepository,
                 new TokenService(jwtEncoder, jwtProperties, clock),
                 LIMITES,
+                new AuditoriaSegurancaService(eventoRepository, clock),
                 clock
         );
     }

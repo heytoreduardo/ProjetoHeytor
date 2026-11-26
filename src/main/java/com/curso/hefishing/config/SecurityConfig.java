@@ -22,6 +22,7 @@ import org.springframework.security.web.SecurityFilterChain;
 @EnableMethodSecurity
 @EnableConfigurationProperties({
         AdministradorInicialProperties.class,
+        ProtecaoAutenticacaoProperties.class,
         RefreshTokenProperties.class
 })
 public class SecurityConfig {
@@ -81,6 +82,8 @@ public class SecurityConfig {
                         .requestMatchers(
                                 "/api/contas-acesso/*/perfis",
                                 "/api/contas-acesso/*/status")
+                        .hasRole("ADMINISTRADOR")
+                        .requestMatchers("/api/auditoria-seguranca/**")
                         .hasRole("ADMINISTRADOR")
                         .requestMatchers(HttpMethod.DELETE, "/api/**")
                         .hasRole("ADMINISTRADOR")

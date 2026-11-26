@@ -13,6 +13,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -36,7 +37,8 @@ public class AutenticacaoController {
             summary = "Autenticar e obter tokens",
             description = "Valida login e senha e emite um JWT com validade de 30 minutos, "
                     + "enviado depois no cabeçalho Authorization como Bearer, e um refresh token "
-                    + "opaco de uso único para renovar a sessão."
+                    + "opaco de uso único para renovar a sessão. Falhas consecutivas do mesmo "
+                    + "login provocam um bloqueio temporário, com a mesma resposta 401."
     )
     @SecurityRequirements
     @ApiResponses({
@@ -48,17 +50,20 @@ public class AutenticacaoController {
         ),
         @ApiResponse(
                 responseCode = "401",
-                description = "Login ou senha inválidos, conta bloqueada ou pessoa inativa",
+                description = "Login ou senha inválidos, conta bloqueada, pessoa inativa ou "
+                        + "bloqueio temporário por falhas consecutivas",
                 content = @Content(schema = @Schema(implementation = ApiError.class))
         )
     })
     @PostMapping("/login")
     public ResponseEntity<TokenResponse> login(
-            @Valid @RequestBody LoginRequest request) {
+            @Valid @RequestBody LoginRequest request,
+            HttpServletRequest httpRequest) {
 
         return ResponseEntity.ok(paraResposta(autenticacaoService.autenticar(
                 request.login(),
-                request.senha()
+                request.senha(),
+                httpRequest.getRemoteAddr()
         )));
     }
 

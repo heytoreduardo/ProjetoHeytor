@@ -60,6 +60,8 @@ class OpenApiDocumentationTest {
                 .andExpect(jsonPath("$.paths['/api/autenticacao/refresh'].post").exists())
                 .andExpect(jsonPath("$.paths['/api/autenticacao/logout'].post").exists())
                 .andExpect(jsonPath("$.paths['/api/autenticacao/logout-todos'].post").exists())
+                .andExpect(jsonPath("$.paths['/api/auditoria-seguranca'].get.parameters[*].name")
+                        .value(hasItems("tipo", "page", "size", "sort")))
                 .andExpect(jsonPath("$.paths['/api/contas-acesso/me'].get").exists())
                 .andExpect(jsonPath("$.paths['/api/contas-acesso/me/senha'].put").exists())
                 .andExpect(jsonPath("$.paths['/api/contas-acesso/{id}/perfis'].put").exists())

@@ -63,12 +63,14 @@ public class ContaAcessoController {
     })
     @PostMapping
     public ResponseEntity<ContaAcessoResponse> cadastrar(
+            Authentication authentication,
             @Valid @RequestBody ContaAcessoRequest request) {
 
         ContaAcesso salva = contaAcessoService.cadastrar(
                 request.pessoaId(),
                 request.login(),
-                request.senha()
+                request.senha(),
+                authentication.getName()
         );
 
         return ResponseEntity
