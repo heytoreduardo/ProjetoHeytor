@@ -14,7 +14,7 @@ public class GrupoProduto {
     private Long id;
 
     @Column(nullable = false, length = 120)
-    private final String nome;
+    private String nome;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)
@@ -35,6 +35,18 @@ public class GrupoProduto {
     public void adicionarProduto(Produto produto) {
         Objects.requireNonNull(produto, "Produto é obrigatório");
 
+        validarInclusao(produto);
+
+        produto.associarAo(this);
+
+        adicionarInternamente(produto);
+    }
+
+    public void alterarNome(String novoNome) {
+        this.nome = validarTextoObrigatorio(novoNome, "Nome do grupo é obrigatório");
+    }
+
+    void validarInclusao(Produto produto) {
         boolean codigoJaUtilizado = produtos.stream()
                 .anyMatch(item -> item != produto
                         && item.getCodigoBarras().equals(produto.getCodigoBarras()));
@@ -42,12 +54,16 @@ public class GrupoProduto {
         if (codigoJaUtilizado) {
             throw new IllegalArgumentException("Código de barras já utilizado no grupo");
         }
+    }
 
-        produto.associarAo(this);
-
+    void adicionarInternamente(Produto produto) {
         if (!produtos.contains(produto)) {
             produtos.add(produto);
         }
+    }
+
+    void removerInternamente(Produto produto) {
+        produtos.remove(produto);
     }
 
     public void ativar() {

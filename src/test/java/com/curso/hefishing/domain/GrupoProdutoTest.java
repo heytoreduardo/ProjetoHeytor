@@ -80,4 +80,24 @@ class GrupoProdutoTest {
                 () -> grupo.adicionarProduto(produto2)
         );
     }
+
+    @Test
+    void deveAlterarNomeDoGrupo() {
+        GrupoProduto grupo = new GrupoProduto("Varas de Pesca");
+
+        grupo.alterarNome("  Varas de Carretilha  ");
+
+        assertEquals("Varas de Carretilha", grupo.getNome());
+    }
+
+    @Test
+    void naoDeveAlterarNomeDoGrupoParaVazio() {
+        GrupoProduto grupo = new GrupoProduto("Varas de Pesca");
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> grupo.alterarNome(" ")
+        );
+        assertEquals("Varas de Pesca", grupo.getNome());
+    }
 }

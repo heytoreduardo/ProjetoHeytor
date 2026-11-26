@@ -121,4 +121,69 @@ class ProdutoTest {
         assertSame(grupo, produto.getGrupo());
         assertTrue(grupo.getProdutos().contains(produto));
     }
+
+    @Test
+    void deveAlterarEstoqueMinimo() {
+        Produto produto = criarProduto();
+
+        produto.alterarEstoqueMinimo(new BigDecimal("4"));
+
+        assertEquals(new BigDecimal("4"), produto.getEstoqueMinimo());
+    }
+
+    @Test
+    void naoDeveAlterarEstoqueMinimoParaValorNegativo() {
+        Produto produto = criarProduto();
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> produto.alterarEstoqueMinimo(new BigDecimal("-1"))
+        );
+    }
+
+    @Test
+    void deveAlterarGrupoNosDoisLadosDaAssociacao() {
+        Produto produto = criarProduto();
+        GrupoProduto grupoAtual = new GrupoProduto("Varas de Pesca");
+        GrupoProduto novoGrupo = new GrupoProduto("Molinetes");
+        grupoAtual.adicionarProduto(produto);
+
+        produto.alterarGrupo(novoGrupo);
+
+        assertSame(novoGrupo, produto.getGrupo());
+        assertTrue(novoGrupo.getProdutos().contains(produto));
+        assertFalse(grupoAtual.getProdutos().contains(produto));
+    }
+
+    @Test
+    void naoDeveAlterarGrupoParaNulo() {
+        Produto produto = criarProduto();
+
+        assertThrows(
+                NullPointerException.class,
+                () -> produto.alterarGrupo(null)
+        );
+    }
+
+    @Test
+    void deveRemoverFornecedorDoProduto() {
+        Produto produto = criarProduto();
+        produto.associarFornecedor(
+                new Fornecedor("Pesca Forte Ltda", "12345678000199")
+        );
+
+        produto.associarFornecedor(null);
+
+        assertNull(produto.getFornecedor());
+    }
+
+    @Test
+    void naoDeveReceberQuantidadeZero() {
+        Produto produto = criarProduto();
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> produto.receberEstoque(BigDecimal.ZERO)
+        );
+    }
 }

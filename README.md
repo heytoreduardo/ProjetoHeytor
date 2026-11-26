@@ -8,7 +8,7 @@ Durante o desenvolvimento foram aplicados os conteúdos das aulas do curso Supor
 
 ## Sobre o projeto
 
-O HeFishing permite cadastrar e consultar produtos, grupos de produtos e fornecedores.
+O HeFishing permite cadastrar, consultar, alterar e excluir produtos e grupos de produtos, além de cadastrar fornecedores e movimentar o estoque.
 
 Nos produtos são controladas informações como:
 
@@ -22,7 +22,7 @@ Nos produtos são controladas informações como:
 * status;
 * valor total em estoque.
 
-O projeto foi desenvolvido seguindo as etapas das Aulas 00 a 07.
+O projeto foi desenvolvido seguindo as etapas das Aulas 00 a 08.
 
 ## Andamento das aulas
 
@@ -36,8 +36,23 @@ O projeto foi desenvolvido seguindo as etapas das Aulas 00 a 07.
 | 05   | Repositories, Services e Transactions | Concluída |
 | 06   | Evolução do modelo e Liquibase Diff   | Concluída |
 | 07   | API REST, DTOs, Mappers e erros       | Concluída |
+| 08   | CRUD completo, estoque e paginação    | Concluída |
 
-A Aula 07 é a última aula do projeto utilizado no curso.
+---
+
+## Aula 08
+
+A Aula 08 completou as operações de grupos e produtos:
+
+* alteração com `PUT`, sem permitir mudar código de barras, saldo, data de cadastro e status;
+* ativação e inativação pela rota de status;
+* entrada e saída de estoque com `POST`, sem permitir saldo negativo;
+* exclusão com `DELETE`, bloqueada para grupos que ainda possuem produtos;
+* pesquisa com filtros combináveis usando `Specification`;
+* paginação e ordenação com `Pageable`, com tamanho máximo de 100 itens;
+* índice único no banco para o nome do grupo, sem diferenciar maiúsculas.
+
+As listagens de grupos e produtos deixaram de retornar uma lista e passaram a retornar uma página.
 
 ---
 
@@ -165,6 +180,7 @@ Changelogs principais:
 001-create-grupo-produto.yaml
 002-create-produto.yaml
 003-fornecedor-e-estoque-minimo.yaml
+004-unique-nome-grupo-produto.yaml
 ```
 
 O Hibernate está configurado para validar a estrutura do banco, enquanto o Liquibase é responsável pelas alterações do schema.
@@ -238,12 +254,12 @@ No Linux/macOS:
 ./mvnw test
 ```
 
-Atualmente o projeto possui 41 testes e todos estão passando.
+Atualmente o projeto possui 88 testes e todos estão passando.
 
 Resultado esperado:
 
 ```text
-Tests run: 41, Failures: 0, Errors: 0, Skipped: 0
+Tests run: 88, Failures: 0, Errors: 0, Skipped: 0
 
 BUILD SUCCESS
 ```
@@ -298,11 +314,49 @@ Exemplo:
 }
 ```
 
-### Listar grupos
+### Pesquisar grupos
 
 ```http
-GET /api/grupos-produtos
+GET /api/grupos-produtos?nome=iscas&status=ATIVO&page=0&size=10&sort=nome,asc
 ```
+
+Todos os parâmetros são opcionais. A resposta é paginada.
+
+### Alterar grupo
+
+```http
+PUT /api/grupos-produtos/{id}
+```
+
+Exemplo:
+
+```json
+{
+  "nome": "Iscas Artificiais de Superfície"
+}
+```
+
+### Ativar ou inativar grupo
+
+```http
+PUT /api/grupos-produtos/{id}/status
+```
+
+Exemplo:
+
+```json
+{
+  "status": "INATIVO"
+}
+```
+
+### Excluir grupo
+
+```http
+DELETE /api/grupos-produtos/{id}
+```
+
+Retorna 204. Um grupo que ainda possui produtos não pode ser excluído e retorna 409.
 
 ---
 
@@ -365,11 +419,107 @@ Exemplo:
 GET /api/produtos/2
 ```
 
-### Listar produtos
+### Pesquisar produtos
 
 ```http
-GET /api/produtos
+GET /api/produtos?descricao=vara&status=ATIVO&grupoId=1&abaixoEstoqueMinimo=true&page=0&size=10&sort=descricao,asc
 ```
+
+Filtros disponíveis: `descricao`, `status`, `grupoId`, `fornecedorId` e `abaixoEstoqueMinimo`. A resposta é paginada.
+
+### Alterar produto
+
+```http
+PUT /api/produtos/{id}
+```
+
+Exemplo:
+
+```json
+{
+  "descricao": "Molinete 3000 Premium",
+  "valorUnitario": 259.90,
+  "estoqueMinimo": 4,
+  "grupoId": 1,
+  "fornecedorId": null
+}
+```
+
+O código de barras, o saldo, a data de cadastro e o status não são alterados por esta rota.
+
+### Ativar ou inativar produto
+
+```http
+PUT /api/produtos/{id}/status
+```
+
+Exemplo:
+
+```json
+{
+  "status": "INATIVO"
+}
+```
+
+### Registrar entrada de estoque
+
+```http
+POST /api/produtos/{id}/estoque/entradas
+```
+
+Exemplo:
+
+```json
+{
+  "quantidade": 5
+}
+```
+
+### Registrar saída de estoque
+
+```http
+POST /api/produtos/{id}/estoque/saidas
+```
+
+Exemplo:
+
+```json
+{
+  "quantidade": 2
+}
+```
+
+Se a quantidade for maior que o saldo, a API retorna 400 e o saldo não é alterado.
+
+### Excluir produto
+
+```http
+DELETE /api/produtos/{id}
+```
+
+Retorna 204.
+
+---
+
+## Paginação
+
+As listagens de grupos e produtos retornam uma página:
+
+```json
+{
+  "conteudo": [],
+  "pagina": 0,
+  "tamanho": 20,
+  "totalElementos": 0,
+  "totalPaginas": 0,
+  "primeira": true,
+  "ultima": true
+}
+```
+
+Parâmetros aceitos: `page` (começa em 0), `size` (padrão 20 e máximo 100) e `sort`.
+
+Grupos podem ser ordenados por `id`, `nome` e `status`. Produtos podem ser ordenados por `id`, `codigoBarras`, `descricao`, `saldoEstoque`, `valorUnitario`, `estoqueMinimo`, `dataCadastro` e `status`. Qualquer outro campo retorna 400.
 
 ---
 
@@ -379,7 +529,7 @@ A API possui respostas específicas para alguns erros.
 
 ### 400 Bad Request
 
-Usado quando os dados enviados não passam pelas validações ou quando o JSON está incorreto.
+Usado quando os dados enviados não passam pelas validações, quando o JSON está incorreto, quando uma saída de estoque é maior que o saldo ou quando o campo de ordenação não é permitido.
 
 ### 404 Not Found
 
@@ -399,7 +549,7 @@ Exemplo:
 
 Usado quando existe um conflito com um registro já cadastrado.
 
-Por exemplo, tentar cadastrar novamente um produto com o mesmo código de barras.
+Por exemplo, tentar cadastrar novamente um produto com o mesmo código de barras, repetir o nome de um grupo ou excluir um grupo que ainda possui produtos.
 
 ---
 
@@ -411,13 +561,19 @@ Principais classes:
 
 ```text
 ProdutoRequest
+ProdutoAtualizacaoRequest
 ProdutoResponse
 
 GrupoProdutoRequest
+GrupoProdutoAtualizacaoRequest
 GrupoProdutoResponse
 
 FornecedorRequest
 FornecedorResponse
+
+StatusRequest
+MovimentacaoEstoqueRequest
+PaginaResponse
 ```
 
 Também são utilizadas validações como:
@@ -464,12 +620,13 @@ GrupoProdutoServiceTest
 FornecedorServiceTest
 
 ProdutoControllerTest
+GrupoProdutoControllerTest
 ```
 
 Resultado atual:
 
 ```text
-41 testes executados
+88 testes executados
 0 falhas
 0 erros
 
@@ -504,9 +661,12 @@ A Collection também está disponível no repositório:
 
 ```text
 HeFishing - Aula 07.postman_collection.json
+HeFishing - Aula 08.postman_collection.json
 ```
 
-Ela pode ser importada no Postman para testar a API em outro computador.
+A collection da Aula 08 acrescenta os testes de alteração, status, estoque, pesquisa paginada, exclusão e os cenários 400, 404 e 409.
+
+Elas podem ser importadas no Postman para testar a API em outro computador.
 
 ---
 
@@ -535,13 +695,14 @@ aula-04-persistencia
 aula-05-repositories-servicos-transacoes
 aula-06-evolucao-modelo-liquibase-diff
 aula-07-api-rest-dtos-mappers
+aula-08-crud-filtros-paginacao
 ```
 
 ---
 
 # Conclusão
 
-O HeFishing foi desenvolvido durante as Aulas 00 a 07, acompanhando a evolução do projeto desde a configuração do ambiente até a criação da API REST.
+O HeFishing foi desenvolvido durante as Aulas 00 a 08, acompanhando a evolução do projeto desde a configuração do ambiente até a API REST com CRUD completo, controle de estoque e consultas paginadas.
 
 Durante o desenvolvimento foram utilizados conceitos de:
 
@@ -560,12 +721,13 @@ Durante o desenvolvimento foram utilizados conceitos de:
 * validação;
 * API REST;
 * tratamento de exceções;
+* Specifications e paginação;
 * testes automatizados;
 * MockMvc;
 * Postman;
 * Git e GitHub.
 
-O projeto está concluído até a Aula 07.
+O projeto está concluído até a Aula 08.
 
 ## Projeto acadêmico
 

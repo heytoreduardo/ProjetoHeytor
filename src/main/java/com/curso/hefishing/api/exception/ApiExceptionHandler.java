@@ -1,6 +1,7 @@
 package com.curso.hefishing.api.exception;
 
 import com.curso.hefishing.service.RecursoDuplicadoException;
+import com.curso.hefishing.service.RecursoEmUsoException;
 import com.curso.hefishing.service.RecursoNaoEncontradoException;
 import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
@@ -37,6 +38,32 @@ public class ApiExceptionHandler {
 
         return criarResposta(
                 HttpStatus.CONFLICT,
+                ex.getMessage(),
+                request.getRequestURI(),
+                Map.of()
+        );
+    }
+
+    @ExceptionHandler(RecursoEmUsoException.class)
+    public ResponseEntity<ApiError> tratarEmUso(
+            RecursoEmUsoException ex,
+            HttpServletRequest request) {
+
+        return criarResposta(
+                HttpStatus.CONFLICT,
+                ex.getMessage(),
+                request.getRequestURI(),
+                Map.of()
+        );
+    }
+
+    @ExceptionHandler(IllegalArgumentException.class)
+    public ResponseEntity<ApiError> tratarRegraInvalida(
+            IllegalArgumentException ex,
+            HttpServletRequest request) {
+
+        return criarResposta(
+                HttpStatus.BAD_REQUEST,
                 ex.getMessage(),
                 request.getRequestURI(),
                 Map.of()

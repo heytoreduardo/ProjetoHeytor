@@ -6,6 +6,8 @@ import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,6 +22,9 @@ class IntegridadeBancoTest {
 
     @Autowired
     private EntityManager entityManager;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     @Test
     @Transactional
@@ -46,6 +51,23 @@ class IntegridadeBancoTest {
                         "UPDATE produto SET saldo_estoque = -1 WHERE id = :id"
                 ).setParameter("id", produto.getId())
                  .executeUpdate()
+        );
+    }
+
+    @Test
+    @Transactional
+    void deveRejeitarNomeDeGrupoDuplicadoIgnorandoMaiusculas() {
+        jdbcTemplate.update(
+                "INSERT INTO grupo_produto (nome, status) VALUES (?, 'ATIVO')",
+                "Anzois"
+        );
+
+        assertThrows(
+                DataIntegrityViolationException.class,
+                () -> jdbcTemplate.update(
+                        "INSERT INTO grupo_produto (nome, status) VALUES (?, 'ATIVO')",
+                        " ANZOIS "
+                )
         );
     }
 }

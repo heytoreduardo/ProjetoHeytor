@@ -144,6 +144,29 @@ public class Produto {
                 "Valor unitario nao pode ser negativo");
     }
 
+    public void alterarEstoqueMinimo(BigDecimal novoEstoqueMinimo) {
+        this.estoqueMinimo = validarNaoNegativo(
+                novoEstoqueMinimo,
+                "Estoque minimo nao pode ser negativo");
+    }
+
+    public void alterarGrupo(GrupoProduto novoGrupo) {
+        Objects.requireNonNull(novoGrupo, "Grupo de produto e obrigatorio");
+
+        if (this.grupo == novoGrupo) {
+            return;
+        }
+
+        novoGrupo.validarInclusao(this);
+
+        if (this.grupo != null) {
+            this.grupo.removerInternamente(this);
+        }
+
+        this.grupo = novoGrupo;
+        novoGrupo.adicionarInternamente(this);
+    }
+
     public void ativar() {
         this.status = Status.ATIVO;
     }
