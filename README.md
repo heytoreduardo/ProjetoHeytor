@@ -538,7 +538,7 @@ hefishing_dev
 hefishing_test
 ```
 
-Depois configure as variáveis de ambiente utilizadas pelo projeto para acessar o PostgreSQL.
+Depois configure as variáveis de ambiente utilizadas pelo projeto para acessar o PostgreSQL e a chave `JWT_SECRET`, usando o `.env.example` como referência.
 
 As tabelas não precisam ser criadas manualmente. O Liquibase faz essa parte quando a aplicação é executada.
 
@@ -1328,9 +1328,14 @@ ColaboradorResponse
 ContaAcessoRequest
 ContaAcessoResponse
 AlterarSenhaRequest
+PerfisContaAcessoRequest
+StatusContaAcessoRequest
 
 LoginRequest
+RefreshTokenRequest
 TokenResponse
+
+EventoSegurancaResponse
 
 VendaRequest
 ItemVendaRequest
@@ -1373,6 +1378,7 @@ ClienteMapper
 ColaboradorMapper
 VendaMapper
 ContaAcessoMapper
+EventoSegurancaMapper
 ```
 
 A ideia é deixar essa conversão separada das regras de negócio e dos Controllers.
@@ -1533,7 +1539,7 @@ aula-17-auditoria-protecao-autenticacao
 
 # Conclusão
 
-O HeFishing foi desenvolvido durante as Aulas 00 a 17, acompanhando a evolução do projeto desde a configuração do ambiente até a API REST com CRUD completo, controle de estoque, consultas paginadas, documentação OpenAPI e registro de vendas com pessoas, clientes e colaboradores controle de concorrência no estoque e autenticação com Spring Security e JWT, autorização por perfis, cobertura de testes com JaCoCo, ciclo de vida dos tokens com refresh token e auditoria com proteção do login.
+O HeFishing foi desenvolvido durante as Aulas 00 a 17, acompanhando a evolução do projeto desde a configuração do ambiente até a API REST com CRUD completo, controle de estoque, consultas paginadas, documentação OpenAPI e registro de vendas com pessoas, clientes e colaboradores, controle de concorrência no estoque, autenticação com Spring Security e JWT, autorização por perfis, cobertura de testes com JaCoCo, ciclo de vida dos tokens com refresh token e auditoria com proteção do login.
 
 Durante o desenvolvimento foram utilizados conceitos de:
 
