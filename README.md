@@ -22,7 +22,7 @@ Nos produtos são controladas informações como:
 * status;
 * valor total em estoque.
 
-O projeto foi desenvolvido seguindo as etapas das Aulas 00 a 14.
+O projeto foi desenvolvido seguindo as etapas das Aulas 00 a 15.
 
 ## Andamento das aulas
 
@@ -43,6 +43,7 @@ O projeto foi desenvolvido seguindo as etapas das Aulas 00 a 14.
 | 12   | Autenticação com Spring Security      | Concluída |
 | 13   | JWT e Bearer Token                    | Concluída |
 | 14   | Autorização por perfis                | Concluída |
+| 15   | Testes e cobertura com JaCoCo         | Concluída |
 
 ---
 
@@ -188,6 +189,23 @@ Depois de alterar os perfis de uma conta, o token antigo continua com os perfis 
 
 ---
 
+## Aula 15
+
+A Aula 15 organizou a estratégia de testes e passou a medir a cobertura:
+
+* os testes ficam divididos em unitários de domínio, unitários de service com Mockito, integração com PostgreSQL e Liquibase, e testes HTTP com `MockMvc` e a cadeia de segurança ativa;
+* `ContaAcessoTest` ganhou um teste parametrizado para login nulo, vazio ou em branco e testes para troca de hash e administração de perfis, todos sem Spring e sem banco;
+* `GrupoProdutoServiceUnitTest` isola o `GrupoProdutoService` com repositories simulados e confere que nada é salvo ou excluído quando a regra é violada, enquanto `GrupoProdutoServiceTest` continua validando o service com o banco real;
+* o JaCoCo foi adicionado ao `pom.xml`, com o `prepare-agent` nos testes e o relatório e o `check` na fase `verify`;
+* o limite mínimo da aplicação inteira é de 85% das linhas e 70% dos branches, definido em propriedades no início do `pom.xml`, abaixo da cobertura medida para não quebrar o build e acima do necessário para impedir uma regressão ampla;
+* a medição ficou em 92,49% das linhas (1256 de 1358) e 79,19% dos branches (255 de 322), com 261 testes;
+* o relatório HTML é gerado em `target/site/jacoco/index.html` e não vai para o Git;
+* alterar `jacoco.minimum.branch.coverage` para `0.90` faz o `check` falhar, o que confirma que o limite pertence ao build.
+
+A cobertura mostra quais linhas foram executadas, mas não garante que as asserções estejam corretas, e o limite vale para o conjunto e não por classe. Não foram incluídos testes de carga, de mutação nem execução em pipeline.
+
+---
+
 ## Tecnologias
 
 * Java 21
@@ -202,6 +220,7 @@ Depois de alterar os perfis de uma conta, o token antigo continua com os perfis 
 * Maven Wrapper
 * JUnit
 * Mockito
+* JaCoCo
 * MockMvc
 * Postman
 * Git
@@ -454,12 +473,20 @@ No Linux/macOS:
 ./mvnw test
 ```
 
-Atualmente o projeto possui 251 testes e todos estão passando.
+Para gerar também o relatório de cobertura e aplicar o limite mínimo:
+
+```bash
+./mvnw clean verify
+```
+
+O relatório fica em `target/site/jacoco/index.html`.
+
+Atualmente o projeto possui 261 testes e todos estão passando.
 
 Resultado esperado:
 
 ```text
-Tests run: 251, Failures: 0, Errors: 0, Skipped: 0
+Tests run: 261, Failures: 0, Errors: 0, Skipped: 0
 
 BUILD SUCCESS
 ```
@@ -1216,6 +1243,7 @@ JwtConfigTest
 
 ProdutoServiceTest
 GrupoProdutoServiceTest
+GrupoProdutoServiceUnitTest
 FornecedorServiceTest
 PessoaServiceTest
 ClienteServiceTest
@@ -1237,7 +1265,7 @@ OpenApiDocumentationTest
 Resultado atual:
 
 ```text
-251 testes executados
+261 testes executados
 0 falhas
 0 erros
 
@@ -1324,13 +1352,14 @@ aula-11-concorrencia-estoque-locking
 aula-12-autenticacao-http-basic
 aula-13-jwt-bearer-token
 aula-14-autorizacao-perfis
+aula-15-testes-cobertura-jacoco
 ```
 
 ---
 
 # Conclusão
 
-O HeFishing foi desenvolvido durante as Aulas 00 a 14, acompanhando a evolução do projeto desde a configuração do ambiente até a API REST com CRUD completo, controle de estoque, consultas paginadas, documentação OpenAPI e registro de vendas com pessoas, clientes e colaboradores controle de concorrência no estoque e autenticação com Spring Security e JWT e autorização por perfis.
+O HeFishing foi desenvolvido durante as Aulas 00 a 15, acompanhando a evolução do projeto desde a configuração do ambiente até a API REST com CRUD completo, controle de estoque, consultas paginadas, documentação OpenAPI e registro de vendas com pessoas, clientes e colaboradores controle de concorrência no estoque e autenticação com Spring Security e JWT, autorização por perfis e cobertura de testes com JaCoCo.
 
 Durante o desenvolvimento foram utilizados conceitos de:
 
@@ -1357,12 +1386,13 @@ Durante o desenvolvimento foram utilizados conceitos de:
 * Spring Security, hash de senha com BCrypt e HTTP Basic;
 * JWT, Bearer Token e OAuth2 Resource Server;
 * autorização por perfis com regras HTTP e `@PreAuthorize`;
+* testes unitários, de integração e de API, e cobertura com JaCoCo;
 * testes automatizados;
 * MockMvc;
 * Postman;
 * Git e GitHub.
 
-O projeto está concluído até a Aula 14.
+O projeto está concluído até a Aula 15.
 
 ## Projeto acadêmico
 

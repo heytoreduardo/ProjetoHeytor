@@ -1,6 +1,9 @@
 package com.curso.hefishing.domain;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.time.LocalDate;
 import java.util.Set;
@@ -48,17 +51,63 @@ class ContaAcessoTest {
         assertFalse(conta.podeAutenticar());
     }
 
+    @ParameterizedTest(name = "login inválido: [{0}]")
+    @NullAndEmptySource
+    @ValueSource(strings = {" ", "   "})
+    void deveRejeitarLoginNuloOuEmBranco(String loginInvalido) {
+        Pessoa pessoa = criarPessoa();
+
+        IllegalArgumentException erro = assertThrows(
+                IllegalArgumentException.class,
+                () -> new ContaAcesso(pessoa, loginInvalido, "{bcrypt}hash")
+        );
+
+        assertEquals("Login é obrigatório", erro.getMessage());
+    }
+
     @Test
-    void deveRejeitarLoginEHashVazios() {
+    void deveRejeitarHashVazio() {
         Pessoa pessoa = criarPessoa();
 
         assertThrows(
                 IllegalArgumentException.class,
-                () -> new ContaAcesso(pessoa, " ", "{bcrypt}hash")
+                () -> new ContaAcesso(pessoa, "heytor", " ")
+        );
+    }
+
+    @Test
+    void deveAlterarSenhaSomenteQuandoOHashForValido() {
+        ContaAcesso conta = criarConta(criarPessoa());
+
+        conta.alterarSenha("  {bcrypt}novo-hash  ");
+
+        assertEquals("{bcrypt}novo-hash", conta.getSenhaHash());
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> conta.alterarSenha(" ")
+        );
+    }
+
+    @Test
+    void deveAdministrarPerfisSemPermitirContaSemPerfil() {
+        ContaAcesso conta = criarConta(criarPessoa());
+
+        conta.concederPerfil(PerfilAcesso.ADMINISTRADOR);
+        conta.substituirPerfis(Set.of(PerfilAcesso.ADMINISTRADOR));
+
+        assertTrue(conta.possuiPerfil(PerfilAcesso.ADMINISTRADOR));
+        assertFalse(conta.possuiPerfil(PerfilAcesso.OPERADOR));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> conta.substituirPerfis(Set.of())
         );
         assertThrows(
                 IllegalArgumentException.class,
-                () -> new ContaAcesso(pessoa, "heytor", " ")
+                () -> conta.substituirPerfis(null)
+        );
+        assertThrows(
+                NullPointerException.class,
+                () -> conta.concederPerfil(null)
         );
     }
 
