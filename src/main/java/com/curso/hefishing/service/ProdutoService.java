@@ -7,6 +7,7 @@ import com.curso.hefishing.domain.Status;
 import com.curso.hefishing.repository.FornecedorRepository;
 import com.curso.hefishing.repository.GrupoProdutoRepository;
 import com.curso.hefishing.repository.ProdutoRepository;
+import com.curso.hefishing.repository.VendaRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -23,14 +24,17 @@ public class ProdutoService {
     private final ProdutoRepository produtoRepository;
     private final GrupoProdutoRepository grupoProdutoRepository;
     private final FornecedorRepository fornecedorRepository;
+    private final VendaRepository vendaRepository;
 
     public ProdutoService(
             ProdutoRepository produtoRepository,
             GrupoProdutoRepository grupoProdutoRepository,
-            FornecedorRepository fornecedorRepository) {
+            FornecedorRepository fornecedorRepository,
+            VendaRepository vendaRepository) {
         this.produtoRepository = produtoRepository;
         this.grupoProdutoRepository = grupoProdutoRepository;
         this.fornecedorRepository = fornecedorRepository;
+        this.vendaRepository = vendaRepository;
     }
 
     @Transactional
@@ -142,7 +146,15 @@ public class ProdutoService {
 
     @Transactional
     public void excluir(Long id) {
-        produtoRepository.delete(buscarPorId(id));
+        Produto produto = buscarPorId(id);
+
+        if (vendaRepository.existsByItensProdutoId(id)) {
+            throw new RecursoEmUsoException(
+                    "Produto não pode ser excluído porque possui vendas"
+            );
+        }
+
+        produtoRepository.delete(produto);
     }
 
     @Transactional(readOnly = true)

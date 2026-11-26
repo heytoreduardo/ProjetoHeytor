@@ -169,7 +169,7 @@ class ProdutoTest {
     void deveRemoverFornecedorDoProduto() {
         Produto produto = criarProduto();
         produto.associarFornecedor(
-                new Fornecedor("Pesca Forte Ltda", "12345678000199")
+                new Fornecedor("Pesca Forte Ltda", "11222333000181")
         );
 
         produto.associarFornecedor(null);

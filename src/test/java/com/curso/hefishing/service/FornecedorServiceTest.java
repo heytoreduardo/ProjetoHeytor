@@ -21,14 +21,14 @@ class FornecedorServiceTest {
     void deveCadastrarFornecedor() {
         Fornecedor fornecedor = new Fornecedor(
                 "Fornecedor Pesca Brasil",
-                "12345678000199"
+                "11222333000181"
         );
 
         Fornecedor salvo = fornecedorService.cadastrar(fornecedor);
 
         assertNotNull(salvo.getId());
         assertEquals("Fornecedor Pesca Brasil", salvo.getRazaoSocial());
-        assertEquals("12345678000199", salvo.getCnpj());
+        assertEquals("11222333000181", salvo.getCnpj());
     }
 
     @Test
@@ -36,7 +36,7 @@ class FornecedorServiceTest {
         fornecedorService.cadastrar(
                 new Fornecedor(
                         "Fornecedor Pesca Brasil",
-                        "12345678000199"
+                        "11222333000181"
                 )
         );
 
@@ -45,7 +45,7 @@ class FornecedorServiceTest {
                 () -> fornecedorService.cadastrar(
                         new Fornecedor(
                                 "Outro Fornecedor",
-                                "12345678000199"
+                                "11222333000181"
                         )
                 )
         );
@@ -56,7 +56,7 @@ class FornecedorServiceTest {
         Fornecedor salvo = fornecedorService.cadastrar(
                 new Fornecedor(
                         "Fornecedor Pesca Brasil",
-                        "12345678000199"
+                        "11222333000181"
                 )
         );
 
@@ -80,14 +80,14 @@ class FornecedorServiceTest {
         fornecedorService.cadastrar(
                 new Fornecedor(
                         "Fornecedor Pesca Brasil",
-                        "12345678000199"
+                        "11222333000181"
                 )
         );
 
         fornecedorService.cadastrar(
                 new Fornecedor(
                         "Fornecedor Iscas Brasil",
-                        "98765432000188"
+                        "98765432000198"
                 )
         );
 

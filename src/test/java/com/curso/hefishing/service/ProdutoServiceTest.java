@@ -146,7 +146,7 @@ class ProdutoServiceTest {
                 new GrupoProduto("Molinetes")
         );
         Fornecedor fornecedor = fornecedorRepository.save(
-                new Fornecedor("Pesca Forte Ltda", "12345678000199")
+                new Fornecedor("Pesca Forte Ltda", "11222333000181")
         );
         Produto produto = cadastrar(
                 "7894444444444", "Vara telescópica", "10.000", "2.000", varas, null
@@ -307,7 +307,7 @@ class ProdutoServiceTest {
                 new GrupoProduto("Varas")
         );
         Fornecedor fornecedor = fornecedorRepository.save(
-                new Fornecedor("Pesca Forte Ltda", "12345678000199")
+                new Fornecedor("Pesca Forte Ltda", "11222333000181")
         );
         Produto doFornecedor = cadastrar(
                 "7898000000020", "Vara de bambu", "5.000", "1.000", grupo, fornecedor.getId()

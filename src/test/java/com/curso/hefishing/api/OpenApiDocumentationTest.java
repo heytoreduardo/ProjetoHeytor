@@ -50,6 +50,14 @@ class OpenApiDocumentationTest {
                 .andExpect(jsonPath("$.paths['/api/produtos/{id}'].delete").exists())
                 .andExpect(jsonPath("$.paths['/api/produtos/{id}/estoque/entradas'].post").exists())
                 .andExpect(jsonPath("$.paths['/api/produtos/{id}/estoque/saidas'].post").exists())
+                .andExpect(jsonPath("$.paths['/api/pessoas'].post").exists())
+                .andExpect(jsonPath("$.paths['/api/clientes/{id}'].get").exists())
+                .andExpect(jsonPath("$.paths['/api/colaboradores'].post").exists())
+                .andExpect(jsonPath("$.paths['/api/vendas/{id}/itens'].post").exists())
+                .andExpect(jsonPath("$.paths['/api/vendas/{vendaId}/itens/{itemId}'].delete").exists())
+                .andExpect(jsonPath("$.paths['/api/vendas/{id}/finalizacao'].post").exists())
+                .andExpect(jsonPath("$.paths['/api/vendas/{id}/cancelamento'].post").exists())
+                .andExpect(jsonPath("$.components.schemas.VendaResponse").exists())
                 .andExpect(jsonPath("$.components.schemas.ProdutoResponse").exists())
                 .andExpect(jsonPath("$.components.schemas.ApiError").exists());
     }
@@ -62,6 +70,16 @@ class OpenApiDocumentationTest {
                 .andExpect(jsonPath("$.paths['/api/produtos'].get.parameters[*].name",
                         hasItems("descricao", "status", "grupoId", "fornecedorId",
                                 "abaixoEstoqueMinimo", "page", "size", "sort")));
+    }
+
+    @Test
+    void devePublicarParametrosDePesquisaDeVendas() throws Exception {
+
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.paths['/api/vendas'].get.parameters[*].name",
+                        hasItems("status", "clienteId", "vendedorId",
+                                "dataInicial", "dataFinal", "page", "size", "sort")));
     }
 
     @Test

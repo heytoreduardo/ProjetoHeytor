@@ -12,7 +12,7 @@ public record FornecedorResponse(
                 example = "Pesca Forte Equipamentos Ltda"
         )
         String razaoSocial,
-        @Schema(description = "CNPJ com 14 dígitos, sem pontuação", example = "98765432000110")
+        @Schema(description = "CNPJ com 14 dígitos, sem pontuação", example = "98765432000198")
         String cnpj,
         @Schema(description = "Situação do fornecedor")
         Status status

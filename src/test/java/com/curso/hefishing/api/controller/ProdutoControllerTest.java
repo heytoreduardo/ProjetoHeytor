@@ -78,7 +78,7 @@ class ProdutoControllerTest {
 
         fornecedor = new Fornecedor(
             "Fornecedor Teste",
-            "12345678000199"
+            "11222333000181"
         );
         fornecedor = fornecedorRepository.save(fornecedor);
     }

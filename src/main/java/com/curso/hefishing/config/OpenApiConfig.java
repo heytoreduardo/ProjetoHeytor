@@ -15,7 +15,8 @@ public class OpenApiConfig {
                 .info(new Info()
                         .title("HeFishing API")
                         .description("API para cadastro de produtos, grupos, "
-                                + "fornecedores e movimentações de estoque "
+                                + "fornecedores, pessoas, clientes, colaboradores, "
+                                + "vendas e movimentações de estoque "
                                 + "de uma loja de artigos de pesca.")
                         .version("1.0.0")
                         .contact(new Contact()

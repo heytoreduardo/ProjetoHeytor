@@ -10,11 +10,11 @@ class FornecedorTest {
     void deveCriarFornecedorAtivo() {
         Fornecedor fornecedor = new Fornecedor(
                 "Fornecedor Pesca Brasil",
-                "12345678000199"
+                "11222333000181"
         );
 
         assertEquals("Fornecedor Pesca Brasil", fornecedor.getRazaoSocial());
-        assertEquals("12345678000199", fornecedor.getCnpj());
+        assertEquals("11222333000181", fornecedor.getCnpj());
         assertEquals(Status.ATIVO, fornecedor.getStatus());
     }
 
@@ -22,7 +22,7 @@ class FornecedorTest {
     void deveRejeitarRazaoSocialVazia() {
         assertThrows(
                 IllegalArgumentException.class,
-                () -> new Fornecedor("", "12345678000199")
+                () -> new Fornecedor("", "11222333000181")
         );
     }
 
@@ -38,10 +38,21 @@ class FornecedorTest {
     }
 
     @Test
+    void deveRejeitarCnpjComDigitoVerificadorInvalido() {
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> new Fornecedor(
+                        "Fornecedor Pesca Brasil",
+                        "11222333000182"
+                )
+        );
+    }
+
+    @Test
     void deveInativarFornecedor() {
         Fornecedor fornecedor = new Fornecedor(
                 "Fornecedor Pesca Brasil",
-                "12345678000199"
+                "11222333000181"
         );
 
         fornecedor.inativar();
@@ -53,7 +64,7 @@ class FornecedorTest {
     void deveAtivarFornecedor() {
         Fornecedor fornecedor = new Fornecedor(
                 "Fornecedor Pesca Brasil",
-                "12345678000199"
+                "11222333000181"
         );
 
         fornecedor.inativar();

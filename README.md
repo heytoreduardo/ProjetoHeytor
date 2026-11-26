@@ -8,7 +8,7 @@ Durante o desenvolvimento foram aplicados os conteúdos das aulas do curso Supor
 
 ## Sobre o projeto
 
-O HeFishing permite cadastrar, consultar, alterar e excluir produtos e grupos de produtos, além de cadastrar fornecedores e movimentar o estoque.
+O HeFishing permite cadastrar, consultar, alterar e excluir produtos e grupos de produtos, cadastrar fornecedores, movimentar o estoque e registrar vendas para clientes atendidos por colaboradores.
 
 Nos produtos são controladas informações como:
 
@@ -22,7 +22,7 @@ Nos produtos são controladas informações como:
 * status;
 * valor total em estoque.
 
-O projeto foi desenvolvido seguindo as etapas das Aulas 00 a 09.
+O projeto foi desenvolvido seguindo as etapas das Aulas 00 a 10.
 
 ## Andamento das aulas
 
@@ -38,6 +38,7 @@ O projeto foi desenvolvido seguindo as etapas das Aulas 00 a 09.
 | 07   | API REST, DTOs, Mappers e erros       | Concluída |
 | 08   | CRUD completo, estoque e paginação    | Concluída |
 | 09   | Documentação da API com OpenAPI       | Concluída |
+| 10   | Pessoas, colaboradores e vendas       | Concluída |
 
 ---
 
@@ -79,6 +80,26 @@ http://localhost:8080/swagger-ui.html
 
 ---
 
+## Aula 10
+
+A Aula 10 evoluiu o domínio para registrar quem compra, quem vende e o que foi vendido:
+
+* `Pessoa` guarda nome, e-mail, CPF, data de cadastro e status;
+* `Cliente` e `Colaborador` são papéis que referenciam uma pessoa por composição, sem herança, e a mesma pessoa pode ter os dois;
+* o colaborador possui matrícula única, função (`VENDEDOR`, `ESTOQUISTA`, `GERENTE` ou `ADMINISTRATIVO`) e data de admissão, e apenas vendedor e gerente podem vender;
+* `Venda` e `ItemVenda` formam a venda com itens, e cada item guarda o preço do produto no momento da inclusão;
+* o total da venda é calculado a partir dos itens, sem coluna própria no banco;
+* a venda começa `ABERTA` e só aceita inclusão e remoção de itens, finalização ou cancelamento nesse estado;
+* ao finalizar, o estoque de todos os itens é baixado na mesma transação, e a falha em qualquer item desfaz as baixas anteriores;
+* `DocumentoFiscal` valida os dígitos verificadores de CPF e CNPJ, usado no domínio e nas anotações `@CpfValido` e `@CnpjValido` dos DTOs;
+* produtos que já foram vendidos não podem ser excluídos;
+* novo changelog `005-pessoas-clientes-vendas.yaml`, com chaves, unicidade e restrições `CHECK`;
+* estados inválidos da venda retornam 400 pelo tratamento de erros.
+
+O modelo ainda não possui login, senha ou perfis de acesso.
+
+---
+
 ## Tecnologias
 
 * Java 21
@@ -112,7 +133,8 @@ ProjetoHeytor/
 │   │   │   │   ├── controller/
 │   │   │   │   ├── dto/
 │   │   │   │   ├── exception/
-│   │   │   │   └── mapper/
+│   │   │   │   ├── mapper/
+│   │   │   │   └── validation/
 │   │   │   ├── config/
 │   │   │   ├── controller/
 │   │   │   ├── domain/
@@ -147,6 +169,14 @@ Contém as classes principais do sistema:
 * `Produto`
 * `GrupoProduto`
 * `Fornecedor`
+* `Pessoa`
+* `Cliente`
+* `Colaborador`
+* `FuncaoColaborador`
+* `Venda`
+* `ItemVenda`
+* `StatusVenda`
+* `DocumentoFiscal`
 * `Status`
 
 ### Repository
@@ -156,6 +186,10 @@ Responsável pelo acesso ao banco através do Spring Data JPA:
 * `ProdutoRepository`
 * `GrupoProdutoRepository`
 * `FornecedorRepository`
+* `PessoaRepository`
+* `ClienteRepository`
+* `ColaboradorRepository`
+* `VendaRepository`
 
 ### Service
 
@@ -164,6 +198,10 @@ Contém as regras de negócio e as operações com o banco:
 * `ProdutoService`
 * `GrupoProdutoService`
 * `FornecedorService`
+* `PessoaService`
+* `ClienteService`
+* `ColaboradorService`
+* `VendaService`
 
 Também são utilizadas exceções para situações como recurso não encontrado e cadastro duplicado.
 
@@ -182,6 +220,7 @@ Nela estão os:
 * Controllers;
 * DTOs;
 * Mappers;
+* validações de CPF e CNPJ;
 * tratamento de erros.
 
 ---
@@ -212,6 +251,7 @@ Changelogs principais:
 002-create-produto.yaml
 003-fornecedor-e-estoque-minimo.yaml
 004-unique-nome-grupo-produto.yaml
+005-pessoas-clientes-vendas.yaml
 ```
 
 O Hibernate está configurado para validar a estrutura do banco, enquanto o Liquibase é responsável pelas alterações do schema.
@@ -285,12 +325,12 @@ No Linux/macOS:
 ./mvnw test
 ```
 
-Atualmente o projeto possui 91 testes e todos estão passando.
+Atualmente o projeto possui 186 testes e todos estão passando.
 
 Resultado esperado:
 
 ```text
-Tests run: 91, Failures: 0, Errors: 0, Skipped: 0
+Tests run: 186, Failures: 0, Errors: 0, Skipped: 0
 
 BUILD SUCCESS
 ```
@@ -418,7 +458,7 @@ Exemplo:
 ```json
 {
   "razaoSocial": "Pesca Forte Equipamentos Ltda",
-  "cnpj": "98765432000110"
+  "cnpj": "98765432000198"
 }
 ```
 
@@ -542,13 +582,222 @@ Se a quantidade for maior que o saldo, a API retorna 400 e o saldo não é alter
 DELETE /api/produtos/{id}
 ```
 
-Retorna 204.
+Retorna 204. Um produto que já foi vendido não pode ser excluído e retorna 409.
+
+---
+
+## Pessoas
+
+### Cadastrar pessoa
+
+```http
+POST /api/pessoas
+```
+
+Exemplo:
+
+```json
+{
+  "nome": "Carlos Almeida",
+  "email": "carlos@example.com",
+  "cpf": "52998224725"
+}
+```
+
+O CPF deve ter 11 dígitos, sem pontuação, e dígitos verificadores válidos. O e-mail é guardado em minúsculas. CPF e e-mail repetidos retornam 409.
+
+### Buscar pessoa
+
+```http
+GET /api/pessoas/{id}
+```
+
+### Pesquisar pessoas
+
+```http
+GET /api/pessoas?nome=carlos&cpf=52998224725&status=ATIVO&page=0&size=10&sort=nome,asc
+```
+
+### Alterar pessoa
+
+```http
+PUT /api/pessoas/{id}
+```
+
+Usa o mesmo corpo do cadastro.
+
+### Ativar ou inativar pessoa
+
+```http
+PUT /api/pessoas/{id}/status
+```
+
+Exemplo:
+
+```json
+{
+  "status": "INATIVO"
+}
+```
+
+---
+
+## Clientes
+
+### Cadastrar cliente
+
+```http
+POST /api/clientes
+```
+
+Exemplo:
+
+```json
+{
+  "pessoaId": 1,
+  "telefone": "(51) 99999-0000"
+}
+```
+
+A pessoa precisa estar ativa e só pode ter um cadastro de cliente.
+
+### Buscar, pesquisar e alterar
+
+```http
+GET /api/clientes/{id}
+GET /api/clientes?nome=carlos&status=ATIVO&page=0&size=10
+PUT /api/clientes/{id}
+```
+
+A alteração substitui apenas o telefone:
+
+```json
+{
+  "telefone": "(51) 98888-1111"
+}
+```
+
+---
+
+## Colaboradores
+
+### Cadastrar colaborador
+
+```http
+POST /api/colaboradores
+```
+
+Exemplo:
+
+```json
+{
+  "pessoaId": 2,
+  "matricula": "VEN-001",
+  "funcao": "VENDEDOR",
+  "dataAdmissao": "2026-11-01"
+}
+```
+
+A matrícula é única e a pessoa só pode ter um vínculo de colaborador.
+
+### Buscar, pesquisar e alterar
+
+```http
+GET /api/colaboradores/{id}
+GET /api/colaboradores?nome=bruno&funcao=VENDEDOR&page=0&size=10
+PUT /api/colaboradores/{id}
+```
+
+A alteração substitui matrícula e função:
+
+```json
+{
+  "matricula": "GER-001",
+  "funcao": "GERENTE"
+}
+```
+
+---
+
+## Vendas
+
+### Abrir venda
+
+```http
+POST /api/vendas
+```
+
+Exemplo:
+
+```json
+{
+  "clienteId": 1,
+  "vendedorId": 1
+}
+```
+
+Cliente e vendedor precisam estar ativos, e o colaborador precisa ser vendedor ou gerente.
+
+### Buscar venda
+
+```http
+GET /api/vendas/{id}
+```
+
+Retorna os itens, o preço praticado em cada um e o total calculado.
+
+### Pesquisar vendas
+
+```http
+GET /api/vendas?status=ABERTA&clienteId=1&vendedorId=1&dataInicial=2026-11-01&dataFinal=2026-11-30&page=0&size=10&sort=dataVenda,desc
+```
+
+A listagem retorna o resumo da venda, sem os itens. Podem ser ordenadas por `id`, `dataVenda` e `status`.
+
+### Adicionar item
+
+```http
+POST /api/vendas/{id}/itens
+```
+
+Exemplo:
+
+```json
+{
+  "produtoId": 1,
+  "quantidade": 2
+}
+```
+
+O produto precisa estar ativo e só pode aparecer uma vez na venda. O valor unitário do item é o preço do produto naquele momento.
+
+### Remover item
+
+```http
+DELETE /api/vendas/{vendaId}/itens/{itemId}
+```
+
+### Finalizar venda
+
+```http
+POST /api/vendas/{id}/finalizacao
+```
+
+Baixa o estoque de todos os itens e finaliza a venda. Se algum item não tiver saldo, retorna 400 e nenhum saldo é alterado.
+
+### Cancelar venda
+
+```http
+POST /api/vendas/{id}/cancelamento
+```
+
+Só vendas abertas podem ser alteradas, finalizadas ou canceladas. Qualquer outra tentativa retorna 400.
 
 ---
 
 ## Paginação
 
-As listagens de grupos e produtos retornam uma página:
+As listagens de grupos, produtos, pessoas, clientes, colaboradores e vendas retornam uma página:
 
 ```json
 {
@@ -564,7 +813,7 @@ As listagens de grupos e produtos retornam uma página:
 
 Parâmetros aceitos: `page` (começa em 0), `size` (padrão 20 e máximo 100) e `sort`.
 
-Grupos podem ser ordenados por `id`, `nome` e `status`. Produtos podem ser ordenados por `id`, `codigoBarras`, `descricao`, `saldoEstoque`, `valorUnitario`, `estoqueMinimo`, `dataCadastro` e `status`. Qualquer outro campo retorna 400.
+Grupos podem ser ordenados por `id`, `nome` e `status`. Produtos podem ser ordenados por `id`, `codigoBarras`, `descricao`, `saldoEstoque`, `valorUnitario`, `estoqueMinimo`, `dataCadastro` e `status`. Pessoas, clientes, colaboradores e vendas possuem seus próprios campos de ordenação. Qualquer outro campo retorna 400.
 
 ---
 
@@ -574,7 +823,7 @@ A API possui respostas específicas para alguns erros.
 
 ### 400 Bad Request
 
-Usado quando os dados enviados não passam pelas validações, quando o JSON está incorreto, quando uma saída de estoque é maior que o saldo ou quando o campo de ordenação não é permitido.
+Usado quando os dados enviados não passam pelas validações, quando o JSON está incorreto, quando uma saída de estoque é maior que o saldo, quando o CPF ou o CNPJ são inválidos, quando uma operação não é permitida para o estado da venda ou quando o campo de ordenação não é permitido.
 
 ### 404 Not Found
 
@@ -594,7 +843,7 @@ Exemplo:
 
 Usado quando existe um conflito com um registro já cadastrado.
 
-Por exemplo, tentar cadastrar novamente um produto com o mesmo código de barras, repetir o nome de um grupo ou excluir um grupo que ainda possui produtos.
+Por exemplo, tentar cadastrar novamente um produto com o mesmo código de barras, repetir o nome de um grupo, repetir CPF, e-mail ou matrícula, excluir um grupo que ainda possui produtos ou excluir um produto que já foi vendido.
 
 ---
 
@@ -616,6 +865,23 @@ GrupoProdutoResponse
 FornecedorRequest
 FornecedorResponse
 
+PessoaRequest
+PessoaResponse
+
+ClienteRequest
+ClienteAtualizacaoRequest
+ClienteResponse
+
+ColaboradorRequest
+ColaboradorAtualizacaoRequest
+ColaboradorResponse
+
+VendaRequest
+ItemVendaRequest
+VendaResponse
+VendaResumoResponse
+ItemVendaResponse
+
 StatusRequest
 MovimentacaoEstoqueRequest
 PaginaResponse
@@ -628,6 +894,11 @@ Também são utilizadas validações como:
 * `@Positive`
 * `@PositiveOrZero`
 * `@Size`
+* `@Email`
+* `@DecimalMin`
+* `@Digits`
+* `@CpfValido`
+* `@CnpjValido`
 
 ---
 
@@ -641,6 +912,10 @@ Classes utilizadas:
 ProdutoMapper
 GrupoProdutoMapper
 FornecedorMapper
+PessoaMapper
+ClienteMapper
+ColaboradorMapper
+VendaMapper
 ```
 
 A ideia é deixar essa conversão separada das regras de negócio e dos Controllers.
@@ -659,27 +934,38 @@ IntegridadeBancoTest
 ProdutoTest
 GrupoProdutoTest
 FornecedorTest
+DocumentoFiscalTest
+PessoaTest
+ColaboradorTest
+VendaTest
 
 ProdutoServiceTest
 GrupoProdutoServiceTest
 FornecedorServiceTest
+PessoaServiceTest
+ClienteServiceTest
+VendaServiceTest
+VendaServiceTransacaoTest
 
 ProdutoControllerTest
 GrupoProdutoControllerTest
+PessoaControllerTest
+PapeisControllerTest
+VendaControllerTest
 OpenApiDocumentationTest
 ```
 
 Resultado atual:
 
 ```text
-91 testes executados
+186 testes executados
 0 falhas
 0 erros
 
 BUILD SUCCESS
 ```
 
-Também existe um teste relacionado à integridade do banco, verificando, entre outras coisas, que não é possível inserir estoque negativo.
+Também existe um teste relacionado à integridade do banco, verificando, entre outras coisas, que não é possível inserir estoque negativo. O `VendaServiceTransacaoTest` não usa transação de teste e confirma que, quando um item não possui saldo, nenhuma baixa de estoque é mantida e a venda continua aberta.
 
 ---
 
@@ -709,9 +995,10 @@ A Collection também está disponível no repositório:
 HeFishing - Aula 07.postman_collection.json
 HeFishing - Aula 08.postman_collection.json
 HeFishing - Aula 09.postman_collection.json
+HeFishing - Aula 10.postman_collection.json
 ```
 
-A collection da Aula 08 acrescenta os testes de alteração, status, estoque, pesquisa paginada, exclusão e os cenários 400, 404 e 409. A da Aula 09 verifica o contrato OpenAPI e a Swagger UI.
+A collection da Aula 08 acrescenta os testes de alteração, status, estoque, pesquisa paginada, exclusão e os cenários 400, 404 e 409. A da Aula 09 verifica o contrato OpenAPI e a Swagger UI. A da Aula 10 gera CPF e CNPJ válidos, cadastra pessoa, cliente, colaborador, produto e venda, mostra o preço histórico do item, finaliza e cancela vendas e confirma que um produto vendido não pode ser excluído.
 
 Elas podem ser importadas no Postman para testar a API em outro computador.
 
@@ -744,13 +1031,14 @@ aula-06-evolucao-modelo-liquibase-diff
 aula-07-api-rest-dtos-mappers
 aula-08-crud-filtros-paginacao
 aula-09-openapi-documentacao-api
+aula-10-pessoas-colaboradores-vendas
 ```
 
 ---
 
 # Conclusão
 
-O HeFishing foi desenvolvido durante as Aulas 00 a 09, acompanhando a evolução do projeto desde a configuração do ambiente até a API REST com CRUD completo, controle de estoque, consultas paginadas e documentação OpenAPI.
+O HeFishing foi desenvolvido durante as Aulas 00 a 10, acompanhando a evolução do projeto desde a configuração do ambiente até a API REST com CRUD completo, controle de estoque, consultas paginadas, documentação OpenAPI e registro de vendas com pessoas, clientes e colaboradores.
 
 Durante o desenvolvimento foram utilizados conceitos de:
 
@@ -771,12 +1059,14 @@ Durante o desenvolvimento foram utilizados conceitos de:
 * tratamento de exceções;
 * Specifications e paginação;
 * OpenAPI e Swagger UI;
+* composição entre entidades e validação de CPF e CNPJ;
+* vendas com itens e transações;
 * testes automatizados;
 * MockMvc;
 * Postman;
 * Git e GitHub.
 
-O projeto está concluído até a Aula 09.
+O projeto está concluído até a Aula 10.
 
 ## Projeto acadêmico
 

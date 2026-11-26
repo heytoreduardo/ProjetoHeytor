@@ -57,9 +57,12 @@ public class ApiExceptionHandler {
         );
     }
 
-    @ExceptionHandler(IllegalArgumentException.class)
+    @ExceptionHandler({
+        IllegalArgumentException.class,
+        IllegalStateException.class
+    })
     public ResponseEntity<ApiError> tratarRegraInvalida(
-            IllegalArgumentException ex,
+            RuntimeException ex,
             HttpServletRequest request) {
 
         return criarResposta(
