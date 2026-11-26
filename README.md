@@ -22,7 +22,7 @@ Nos produtos são controladas informações como:
 * status;
 * valor total em estoque.
 
-O projeto foi desenvolvido seguindo as etapas das Aulas 00 a 10.
+O projeto foi desenvolvido seguindo as etapas das Aulas 00 a 11.
 
 ## Andamento das aulas
 
@@ -39,6 +39,7 @@ O projeto foi desenvolvido seguindo as etapas das Aulas 00 a 10.
 | 08   | CRUD completo, estoque e paginação    | Concluída |
 | 09   | Documentação da API com OpenAPI       | Concluída |
 | 10   | Pessoas, colaboradores e vendas       | Concluída |
+| 11   | Concorrência de estoque e locking     | Concluída |
 
 ---
 
@@ -97,6 +98,24 @@ A Aula 10 evoluiu o domínio para registrar quem compra, quem vende e o que foi 
 * estados inválidos da venda retornam 400 pelo tratamento de erros.
 
 O modelo ainda não possui login, senha ou perfis de acesso.
+
+---
+
+## Aula 11
+
+A Aula 11 protegeu o saldo de estoque contra requisições simultâneas:
+
+* uma transação atômica ainda pode sofrer atualização perdida: duas vendas que leem o mesmo saldo antes de gravar podem vender mais do que existe;
+* o nível de isolamento continua o padrão do PostgreSQL, `READ COMMITTED`;
+* a finalização da venda, a entrada e a saída manual de estoque recarregam o produto com `PESSIMISTIC_WRITE` pelo `EntityManager`, que no PostgreSQL equivale a `SELECT ... FOR UPDATE`;
+* a segunda transação aguarda o commit da primeira e confere o saldo já atualizado;
+* os itens da venda são bloqueados em ordem crescente do identificador do produto, para evitar deadlock entre vendas com os mesmos produtos;
+* listagens, pesquisas, consulta de produto e inclusão de itens continuam sem bloqueio;
+* teste com duas threads finaliza duas vendas de 4 unidades sobre um saldo de 5: uma venda fica `FINALIZADA`, a outra continua `ABERTA` com saldo insuficiente e o saldo final é 1;
+* as descrições OpenAPI de finalização, entrada e saída passaram a informar o bloqueio;
+* não há novo changelog, porque a aula alterou o comportamento transacional e não o schema.
+
+Não foi implementada nova tentativa automática nem bloqueio otimista com `@Version`.
 
 ---
 
@@ -325,12 +344,12 @@ No Linux/macOS:
 ./mvnw test
 ```
 
-Atualmente o projeto possui 186 testes e todos estão passando.
+Atualmente o projeto possui 187 testes e todos estão passando.
 
 Resultado esperado:
 
 ```text
-Tests run: 186, Failures: 0, Errors: 0, Skipped: 0
+Tests run: 187, Failures: 0, Errors: 0, Skipped: 0
 
 BUILD SUCCESS
 ```
@@ -958,7 +977,7 @@ OpenApiDocumentationTest
 Resultado atual:
 
 ```text
-186 testes executados
+187 testes executados
 0 falhas
 0 erros
 
@@ -1032,13 +1051,14 @@ aula-07-api-rest-dtos-mappers
 aula-08-crud-filtros-paginacao
 aula-09-openapi-documentacao-api
 aula-10-pessoas-colaboradores-vendas
+aula-11-concorrencia-estoque-locking
 ```
 
 ---
 
 # Conclusão
 
-O HeFishing foi desenvolvido durante as Aulas 00 a 10, acompanhando a evolução do projeto desde a configuração do ambiente até a API REST com CRUD completo, controle de estoque, consultas paginadas, documentação OpenAPI e registro de vendas com pessoas, clientes e colaboradores.
+O HeFishing foi desenvolvido durante as Aulas 00 a 11, acompanhando a evolução do projeto desde a configuração do ambiente até a API REST com CRUD completo, controle de estoque, consultas paginadas, documentação OpenAPI e registro de vendas com pessoas, clientes e colaboradores e controle de concorrência no estoque.
 
 Durante o desenvolvimento foram utilizados conceitos de:
 
@@ -1061,12 +1081,13 @@ Durante o desenvolvimento foram utilizados conceitos de:
 * OpenAPI e Swagger UI;
 * composição entre entidades e validação de CPF e CNPJ;
 * vendas com itens e transações;
+* concorrência, isolamento transacional e locking pessimista;
 * testes automatizados;
 * MockMvc;
 * Postman;
 * Git e GitHub.
 
-O projeto está concluído até a Aula 10.
+O projeto está concluído até a Aula 11.
 
 ## Projeto acadêmico
 

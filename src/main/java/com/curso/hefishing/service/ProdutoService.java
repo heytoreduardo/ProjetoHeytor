@@ -8,6 +8,8 @@ import com.curso.hefishing.repository.FornecedorRepository;
 import com.curso.hefishing.repository.GrupoProdutoRepository;
 import com.curso.hefishing.repository.ProdutoRepository;
 import com.curso.hefishing.repository.VendaRepository;
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
@@ -25,16 +27,19 @@ public class ProdutoService {
     private final GrupoProdutoRepository grupoProdutoRepository;
     private final FornecedorRepository fornecedorRepository;
     private final VendaRepository vendaRepository;
+    private final EntityManager entityManager;
 
     public ProdutoService(
             ProdutoRepository produtoRepository,
             GrupoProdutoRepository grupoProdutoRepository,
             FornecedorRepository fornecedorRepository,
-            VendaRepository vendaRepository) {
+            VendaRepository vendaRepository,
+            EntityManager entityManager) {
         this.produtoRepository = produtoRepository;
         this.grupoProdutoRepository = grupoProdutoRepository;
         this.fornecedorRepository = fornecedorRepository;
         this.vendaRepository = vendaRepository;
+        this.entityManager = entityManager;
     }
 
     @Transactional
@@ -131,6 +136,7 @@ public class ProdutoService {
     @Transactional
     public Produto receberEstoque(Long id, BigDecimal quantidade) {
         Produto produto = buscarPorId(id);
+        entityManager.refresh(produto, LockModeType.PESSIMISTIC_WRITE);
         produto.receberEstoque(quantidade);
 
         return produto;
@@ -139,6 +145,7 @@ public class ProdutoService {
     @Transactional
     public Produto retirarEstoque(Long id, BigDecimal quantidade) {
         Produto produto = buscarPorId(id);
+        entityManager.refresh(produto, LockModeType.PESSIMISTIC_WRITE);
         produto.retirarEstoque(quantidade);
 
         return produto;

@@ -235,8 +235,8 @@ public class ProdutoController {
 
     @Operation(
             summary = "Receber estoque",
-            description = "Soma uma quantidade positiva ao saldo atual. Repetir a chamada "
-                    + "repete o efeito."
+            description = "Bloqueia o produto e soma uma quantidade positiva ao saldo atual. "
+                    + "Repetir a chamada repete o efeito."
     )
     @ApiResponses({
         @ApiResponse(responseCode = "200", description = "Entrada registrada"),
@@ -267,8 +267,8 @@ public class ProdutoController {
 
     @Operation(
             summary = "Retirar estoque",
-            description = "Subtrai uma quantidade positiva do saldo atual, sem permitir "
-                    + "saldo negativo. Repetir a chamada repete o efeito."
+            description = "Bloqueia o produto e subtrai uma quantidade positiva do saldo "
+                    + "atual, sem permitir saldo negativo. Repetir a chamada repete o efeito."
     )
     @ApiResponses({
         @ApiResponse(responseCode = "200", description = "Saída registrada"),

@@ -224,8 +224,9 @@ public class VendaController {
 
     @Operation(
             summary = "Finalizar venda",
-            description = "Baixa o estoque de todos os itens e finaliza a venda na mesma "
-                    + "transação. Se algum item não puder ser baixado, nada é alterado."
+            description = "Bloqueia os produtos em ordem determinística, baixa o estoque de "
+                    + "todos os itens e finaliza a venda na mesma transação. Se algum item "
+                    + "não puder ser baixado, nada é alterado."
     )
     @ApiResponses({
         @ApiResponse(responseCode = "200", description = "Venda finalizada"),

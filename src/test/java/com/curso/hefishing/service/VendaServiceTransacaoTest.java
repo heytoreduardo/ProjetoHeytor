@@ -22,6 +22,12 @@ import org.springframework.test.context.ActiveProfiles;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -66,6 +72,7 @@ class VendaServiceTransacaoTest {
     private PessoaRepository pessoaRepository;
 
     private Long vendaId;
+    private Long outraVendaId;
     private Long molineteId;
     private Long iscaId;
     private Long grupoId;
@@ -79,8 +86,13 @@ class VendaServiceTransacaoTest {
         if (vendaId != null) {
             vendaRepository.deleteById(vendaId);
         }
+        if (outraVendaId != null) {
+            vendaRepository.deleteById(outraVendaId);
+        }
         produtoRepository.deleteById(molineteId);
-        produtoRepository.deleteById(iscaId);
+        if (iscaId != null) {
+            produtoRepository.deleteById(iscaId);
+        }
         grupoProdutoRepository.deleteById(grupoId);
         clienteRepository.deleteById(clienteId);
         colaboradorRepository.deleteById(vendedorId);
@@ -171,5 +183,128 @@ class VendaServiceTransacaoTest {
         Venda venda = vendaRepository.findById(vendaId).orElseThrow();
 
         assertEquals(StatusVenda.ABERTA, venda.getStatus());
+    }
+
+    @Test
+    void deveImpedirVendaAcimaDoSaldoEmFinalizacoesConcorrentes()
+            throws Exception {
+        Pessoa pessoaCliente = pessoaService.cadastrar(
+                new Pessoa(
+                        "Cliente Concorrente",
+                        "cliente.concorrente@example.com",
+                        "12345678909",
+                        LocalDate.now()
+                )
+        );
+        pessoaClienteId = pessoaCliente.getId();
+
+        Pessoa pessoaVendedor = pessoaService.cadastrar(
+                new Pessoa(
+                        "Vendedor Concorrente",
+                        "vendedor.concorrente@example.com",
+                        "39053344705",
+                        LocalDate.now()
+                )
+        );
+        pessoaVendedorId = pessoaVendedor.getId();
+
+        clienteId = clienteService.cadastrar(pessoaClienteId, null).getId();
+
+        vendedorId = colaboradorService.cadastrar(
+                pessoaVendedorId,
+                "CON-001",
+                FuncaoColaborador.VENDEDOR,
+                LocalDate.now()
+        ).getId();
+
+        grupoId = grupoProdutoService.cadastrar(
+                new GrupoProduto("Grupo Concorrencia")
+        ).getId();
+
+        molineteId = produtoService.cadastrar(
+                new Produto(
+                        "7890000009011",
+                        "Molinete Concorrencia",
+                        new BigDecimal("5.000"),
+                        new BigDecimal("259.90"),
+                        LocalDate.now()
+                ),
+                grupoId,
+                null
+        ).getId();
+
+        vendaId = vendaService.cadastrar(clienteId, vendedorId).getId();
+        vendaService.adicionarItem(vendaId, molineteId, new BigDecimal("4.000"));
+
+        outraVendaId = vendaService.cadastrar(clienteId, vendedorId).getId();
+        vendaService.adicionarItem(
+                outraVendaId,
+                molineteId,
+                new BigDecimal("4.000")
+        );
+
+        CountDownLatch inicioSimultaneo = new CountDownLatch(1);
+        List<ResultadoFinalizacao> resultados;
+
+        try (ExecutorService executor = Executors.newFixedThreadPool(2)) {
+            Future<ResultadoFinalizacao> primeiro = executor.submit(
+                    () -> finalizarAposSinal(vendaId, inicioSimultaneo));
+            Future<ResultadoFinalizacao> segundo = executor.submit(
+                    () -> finalizarAposSinal(outraVendaId, inicioSimultaneo));
+
+            inicioSimultaneo.countDown();
+
+            resultados = List.of(
+                    primeiro.get(10, TimeUnit.SECONDS),
+                    segundo.get(10, TimeUnit.SECONDS)
+            );
+        }
+
+        assertEquals(
+                1,
+                resultados.stream().filter(ResultadoFinalizacao::sucesso).count()
+        );
+        assertTrue(
+                resultados.stream()
+                        .filter(resultado -> !resultado.sucesso())
+                        .allMatch(resultado ->
+                                "Saldo de estoque insuficiente"
+                                        .equals(resultado.mensagem()))
+        );
+
+        assertEquals(
+                new BigDecimal("1.000"),
+                produtoRepository.findById(molineteId).orElseThrow().getSaldoEstoque()
+        );
+
+        List<StatusVenda> estados = List.of(
+                vendaRepository.findById(vendaId).orElseThrow().getStatus(),
+                vendaRepository.findById(outraVendaId).orElseThrow().getStatus()
+        );
+
+        assertEquals(
+                1,
+                estados.stream().filter(StatusVenda.FINALIZADA::equals).count()
+        );
+        assertEquals(
+                1,
+                estados.stream().filter(StatusVenda.ABERTA::equals).count()
+        );
+    }
+
+    private ResultadoFinalizacao finalizarAposSinal(
+            Long id,
+            CountDownLatch inicioSimultaneo) throws InterruptedException {
+        inicioSimultaneo.await();
+
+        try {
+            vendaService.finalizar(id);
+            return new ResultadoFinalizacao(true, null);
+        } catch (IllegalArgumentException e) {
+            return new ResultadoFinalizacao(false, e.getMessage());
+        }
+    }
+
+    private record ResultadoFinalizacao(boolean sucesso, String mensagem) {
     }
 }
