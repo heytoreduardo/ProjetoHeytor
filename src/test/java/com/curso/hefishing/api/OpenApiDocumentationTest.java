@@ -57,6 +57,8 @@ class OpenApiDocumentationTest {
                 .andExpect(jsonPath("$.paths['/api/vendas/{vendaId}/itens/{itemId}'].delete").exists())
                 .andExpect(jsonPath("$.paths['/api/vendas/{id}/finalizacao'].post").exists())
                 .andExpect(jsonPath("$.paths['/api/vendas/{id}/cancelamento'].post").exists())
+                .andExpect(jsonPath("$.paths['/api/contas-acesso/me'].get").exists())
+                .andExpect(jsonPath("$.paths['/api/contas-acesso/me/senha'].put").exists())
                 .andExpect(jsonPath("$.components.schemas.VendaResponse").exists())
                 .andExpect(jsonPath("$.components.schemas.ProdutoResponse").exists())
                 .andExpect(jsonPath("$.components.schemas.ApiError").exists());
@@ -80,6 +82,18 @@ class OpenApiDocumentationTest {
                 .andExpect(jsonPath("$.paths['/api/vendas'].get.parameters[*].name",
                         hasItems("status", "clienteId", "vendedorId",
                                 "dataInicial", "dataFinal", "page", "size", "sort")));
+    }
+
+    @Test
+    void devePublicarEsquemaDeSegurancaBasic() throws Exception {
+
+        mockMvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.components.securitySchemes.basicAuth.type").value("http"))
+                .andExpect(jsonPath("$.components.securitySchemes.basicAuth.scheme").value("basic"))
+                .andExpect(jsonPath("$.security[0].basicAuth").exists())
+                .andExpect(jsonPath("$.paths['/api/health'].get.security").isEmpty())
+                .andExpect(jsonPath("$.paths['/api/contas-acesso'].post.security").isEmpty());
     }
 
     @Test

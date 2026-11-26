@@ -70,4 +70,46 @@ class IntegridadeBancoTest {
                 )
         );
     }
+
+    @Test
+    @Transactional
+    void deveRejeitarLoginDuplicadoIgnorandoMaiusculasEEspacos() {
+        jdbcTemplate.update(
+                "INSERT INTO pessoa (nome, email, cpf, data_cadastro, status) "
+                        + "VALUES ('Heytor', 'heytor@example.com', '52998224725', CURRENT_DATE, 'ATIVO')"
+        );
+        jdbcTemplate.update(
+                "INSERT INTO pessoa (nome, email, cpf, data_cadastro, status) "
+                        + "VALUES ('Bruno', 'bruno@example.com', '11144477735', CURRENT_DATE, 'ATIVO')"
+        );
+        jdbcTemplate.update(
+                "INSERT INTO conta_acesso (pessoa_id, login, senha_hash, status) "
+                        + "SELECT id, 'heytor', '{bcrypt}hash', 'ATIVA' FROM pessoa WHERE cpf = '52998224725'"
+        );
+
+        assertThrows(
+                DataIntegrityViolationException.class,
+                () -> jdbcTemplate.update(
+                        "INSERT INTO conta_acesso (pessoa_id, login, senha_hash, status) "
+                                + "SELECT id, ' HEYTOR ', '{bcrypt}hash', 'ATIVA' FROM pessoa WHERE cpf = '11144477735'"
+                )
+        );
+    }
+
+    @Test
+    @Transactional
+    void deveRejeitarStatusDeContaAcessoDesconhecido() {
+        jdbcTemplate.update(
+                "INSERT INTO pessoa (nome, email, cpf, data_cadastro, status) "
+                        + "VALUES ('Heytor', 'heytor@example.com', '52998224725', CURRENT_DATE, 'ATIVO')"
+        );
+
+        assertThrows(
+                DataIntegrityViolationException.class,
+                () -> jdbcTemplate.update(
+                        "INSERT INTO conta_acesso (pessoa_id, login, senha_hash, status) "
+                                + "SELECT id, 'heytor', '{bcrypt}hash', 'SUSPENSA' FROM pessoa"
+                )
+        );
+    }
 }

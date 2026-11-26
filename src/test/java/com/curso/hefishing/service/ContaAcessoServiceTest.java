@@ -1,0 +1,166 @@
+package com.curso.hefishing.service;
+
+import com.curso.hefishing.domain.ContaAcesso;
+import com.curso.hefishing.domain.Pessoa;
+import com.curso.hefishing.repository.PessoaRepository;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDate;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+@SpringBootTest
+@ActiveProfiles("test")
+@Transactional
+class ContaAcessoServiceTest {
+
+    private static final String SENHA = "isca-viva-no-rio-2026";
+
+    @Autowired
+    private ContaAcessoService contaAcessoService;
+
+    @Autowired
+    private PessoaRepository pessoaRepository;
+
+    @Autowired
+    private PasswordEncoder passwordEncoder;
+
+    private Pessoa criarPessoa(String email, String cpf) {
+        return pessoaRepository.save(
+                new Pessoa("Heytor Eduardo", email, cpf, LocalDate.now())
+        );
+    }
+
+    @Test
+    void deveCadastrarContaGuardandoApenasHashBcrypt() {
+        Pessoa pessoa = criarPessoa("heytor@example.com", "52998224725");
+
+        ContaAcesso conta = contaAcessoService.cadastrar(
+                pessoa.getId(),
+                "Heytor.Eduardo",
+                SENHA
+        );
+
+        assertNotNull(conta.getId());
+        assertEquals("heytor.eduardo", conta.getLogin());
+        assertNotEquals(SENHA, conta.getSenhaHash());
+        assertTrue(conta.getSenhaHash().startsWith("{bcrypt}"));
+        assertTrue(passwordEncoder.matches(SENHA, conta.getSenhaHash()));
+    }
+
+    @Test
+    void deveGerarHashesDiferentesParaMesmaSenha() {
+        Pessoa primeira = criarPessoa("heytor@example.com", "52998224725");
+        Pessoa segunda = criarPessoa("bruno@example.com", "11144477735");
+
+        ContaAcesso contaPrimeira = contaAcessoService.cadastrar(
+                primeira.getId(), "heytor", SENHA);
+        ContaAcesso contaSegunda = contaAcessoService.cadastrar(
+                segunda.getId(), "bruno", SENHA);
+
+        assertNotEquals(
+                contaPrimeira.getSenhaHash(),
+                contaSegunda.getSenhaHash()
+        );
+    }
+
+    @Test
+    void deveImpedirLoginDuplicadoIgnorandoMaiusculas() {
+        Pessoa primeira = criarPessoa("heytor@example.com", "52998224725");
+        Pessoa segunda = criarPessoa("bruno@example.com", "11144477735");
+
+        contaAcessoService.cadastrar(primeira.getId(), "heytor", SENHA);
+
+        assertThrows(
+                RecursoDuplicadoException.class,
+                () -> contaAcessoService.cadastrar(segunda.getId(), "HEYTOR", SENHA)
+        );
+    }
+
+    @Test
+    void deveImpedirSegundaContaParaMesmaPessoa() {
+        Pessoa pessoa = criarPessoa("heytor@example.com", "52998224725");
+
+        contaAcessoService.cadastrar(pessoa.getId(), "heytor", SENHA);
+
+        assertThrows(
+                RecursoDuplicadoException.class,
+                () -> contaAcessoService.cadastrar(pessoa.getId(), "heytor.dois", SENHA)
+        );
+    }
+
+    @Test
+    void deveRejeitarPessoaInexistenteEPessoaInativa() {
+        assertThrows(
+                RecursoNaoEncontradoException.class,
+                () -> contaAcessoService.cadastrar(999999L, "heytor", SENHA)
+        );
+
+        Pessoa inativa = criarPessoa("heytor@example.com", "52998224725");
+        inativa.inativar();
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> contaAcessoService.cadastrar(inativa.getId(), "heytor", SENHA)
+        );
+    }
+
+    @Test
+    void deveRejeitarSenhaCurtaOuMaiorQueOLimiteDoBcrypt() {
+        Pessoa pessoa = criarPessoa("heytor@example.com", "52998224725");
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> contaAcessoService.cadastrar(pessoa.getId(), "heytor", "curta")
+        );
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> contaAcessoService.cadastrar(
+                        pessoa.getId(), "heytor", "ã".repeat(40))
+        );
+    }
+
+    @Test
+    void deveAlterarSenhaQuandoSenhaAtualEstaCorreta() {
+        Pessoa pessoa = criarPessoa("heytor@example.com", "52998224725");
+        contaAcessoService.cadastrar(pessoa.getId(), "heytor", SENHA);
+
+        contaAcessoService.alterarSenha(
+                "heytor", SENHA, "molinete-leve-na-pedra-2026");
+
+        ContaAcesso conta = contaAcessoService.buscarPorLogin("heytor");
+
+        assertTrue(passwordEncoder.matches(
+                "molinete-leve-na-pedra-2026", conta.getSenhaHash()));
+        assertFalse(passwordEncoder.matches(SENHA, conta.getSenhaHash()));
+    }
+
+    @Test
+    void deveRejeitarAlteracaoComSenhaAtualIncorretaOuNovaSenhaIgual() {
+        Pessoa pessoa = criarPessoa("heytor@example.com", "52998224725");
+        contaAcessoService.cadastrar(pessoa.getId(), "heytor", SENHA);
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> contaAcessoService.alterarSenha(
+                        "heytor", "senha-errada-2026", "molinete-leve-na-pedra-2026")
+        );
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> contaAcessoService.alterarSenha("heytor", SENHA, SENHA)
+        );
+    }
+
+    @Test
+    void deveLancarExcecaoAoBuscarContaInexistente() {
+        assertThrows(
+                RecursoNaoEncontradoException.class,
+                () -> contaAcessoService.buscarPorLogin("ninguem")
+        );
+    }
+}

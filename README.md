@@ -22,7 +22,7 @@ Nos produtos são controladas informações como:
 * status;
 * valor total em estoque.
 
-O projeto foi desenvolvido seguindo as etapas das Aulas 00 a 11.
+O projeto foi desenvolvido seguindo as etapas das Aulas 00 a 12.
 
 ## Andamento das aulas
 
@@ -40,6 +40,7 @@ O projeto foi desenvolvido seguindo as etapas das Aulas 00 a 11.
 | 09   | Documentação da API com OpenAPI       | Concluída |
 | 10   | Pessoas, colaboradores e vendas       | Concluída |
 | 11   | Concorrência de estoque e locking     | Concluída |
+| 12   | Autenticação com Spring Security      | Concluída |
 
 ---
 
@@ -119,6 +120,27 @@ Não foi implementada nova tentativa automática nem bloqueio otimista com `@Ver
 
 ---
 
+## Aula 12
+
+A Aula 12 passou a exigir identificação para usar a API:
+
+* `ContaAcesso` guarda login, hash da senha, status (`ATIVA` ou `BLOQUEADA`) e perfis (`OPERADOR` ou `ADMINISTRADOR`), e fica separada de `Pessoa`, `Cliente` e `Colaborador`, porque função profissional não é permissão de acesso;
+* cada pessoa possui no máximo uma conta, e o login é único sem diferenciar maiúsculas e minúsculas;
+* a senha é guardada somente como hash BCrypt, gerado pelo `DelegatingPasswordEncoder` com o prefixo `{bcrypt}`, e nunca aparece em resposta;
+* a senha deve ter de 12 a 72 caracteres, e o serviço também confere o limite de 72 bytes em UTF-8 do BCrypt;
+* a conta nova recebe sempre o perfil `OPERADOR`, e o cadastro não aceita perfis;
+* `ContaAcessoUserDetailsService` carrega a conta no banco, e conta bloqueada ou pessoa inativa não autentica;
+* `SecurityConfig` define uma cadeia stateless com HTTP Basic e CSRF desabilitado, já que não há cookie de autenticação;
+* ficam públicos o health check, o OpenAPI, o Swagger UI, `POST /api/pessoas` e `POST /api/contas-acesso`, e as demais rotas retornam 401 sem credencial;
+* o cadastro público de pessoa e conta serve apenas para criar a primeira conta e é uma simplificação das aulas;
+* o OpenAPI passou a anunciar o esquema `basicAuth`, e as rotas públicas ficam sem exigência de segurança no contrato;
+* novo changelog `006-contas-acesso.yaml`, com chaves, índice único do login e restrições `CHECK`;
+* os testes de controller continuam isolados dos filtros, e `ContaAcessoSecurityTest` valida a segurança com os filtros ativos.
+
+HTTP Basic envia a credencial em toda requisição e só deve ser usado com HTTPS. Ainda não existem JWT, diferença entre os perfis, limite de tentativas nem auditoria.
+
+---
+
 ## Tecnologias
 
 * Java 21
@@ -126,6 +148,7 @@ Não foi implementada nova tentativa automática nem bloqueio otimista com `@Ver
 * Spring Data JPA
 * Hibernate
 * springdoc-openapi
+* Spring Security
 * PostgreSQL 16
 * Liquibase
 * Maven Wrapper
@@ -158,6 +181,7 @@ ProjetoHeytor/
 │   │   │   ├── controller/
 │   │   │   ├── domain/
 │   │   │   ├── repository/
+│   │   │   ├── security/
 │   │   │   └── service/
 │   │   │
 │   │   └── resources/
@@ -197,6 +221,9 @@ Contém as classes principais do sistema:
 * `StatusVenda`
 * `DocumentoFiscal`
 * `Status`
+* `ContaAcesso`
+* `StatusContaAcesso`
+* `PerfilAcesso`
 
 ### Repository
 
@@ -209,6 +236,7 @@ Responsável pelo acesso ao banco através do Spring Data JPA:
 * `ClienteRepository`
 * `ColaboradorRepository`
 * `VendaRepository`
+* `ContaAcessoRepository`
 
 ### Service
 
@@ -221,14 +249,22 @@ Contém as regras de negócio e as operações com o banco:
 * `ClienteService`
 * `ColaboradorService`
 * `VendaService`
+* `ContaAcessoService`
 
 Também são utilizadas exceções para situações como recurso não encontrado e cadastro duplicado.
 
 ### Config
 
-Contém a configuração do contrato OpenAPI:
+Contém a configuração do contrato OpenAPI e da segurança:
 
 * `OpenApiConfig`
+* `SecurityConfig`
+
+### Security
+
+Integra o Spring Security com as contas de acesso:
+
+* `ContaAcessoUserDetailsService`
 
 ### API
 
@@ -271,6 +307,7 @@ Changelogs principais:
 003-fornecedor-e-estoque-minimo.yaml
 004-unique-nome-grupo-produto.yaml
 005-pessoas-clientes-vendas.yaml
+006-contas-acesso.yaml
 ```
 
 O Hibernate está configurado para validar a estrutura do banco, enquanto o Liquibase é responsável pelas alterações do schema.
@@ -279,7 +316,7 @@ O Hibernate está configurado para validar a estrutura do banco, enquanto o Liqu
 
 ## Credenciais
 
-As senhas do PostgreSQL não ficam dentro do código versionado.
+As senhas do PostgreSQL não ficam dentro do código versionado, e as senhas das contas de acesso são guardadas somente como hash BCrypt.
 
 O projeto utiliza variáveis de ambiente, por exemplo:
 
@@ -344,12 +381,12 @@ No Linux/macOS:
 ./mvnw test
 ```
 
-Atualmente o projeto possui 187 testes e todos estão passando.
+Atualmente o projeto possui 216 testes e todos estão passando.
 
 Resultado esperado:
 
 ```text
-Tests run: 187, Failures: 0, Errors: 0, Skipped: 0
+Tests run: 216, Failures: 0, Errors: 0, Skipped: 0
 
 BUILD SUCCESS
 ```
@@ -381,6 +418,18 @@ GET http://localhost:8080/swagger-ui.html
 ```
 
 No profile `prod` a documentação fica desabilitada.
+
+---
+
+## Autenticação
+
+A API usa HTTP Basic com o login e a senha de uma conta de acesso. Somente o health check, a documentação, `POST /api/pessoas` e `POST /api/contas-acesso` funcionam sem credencial.
+
+```http
+Authorization: Basic base64(login:senha)
+```
+
+Sem credencial válida a resposta é 401. O Basic só deve ser usado com HTTPS.
 
 ---
 
@@ -738,6 +787,51 @@ A alteração substitui matrícula e função:
 
 ---
 
+## Contas de acesso
+
+### Cadastrar conta
+
+```http
+POST /api/contas-acesso
+```
+
+Body:
+
+```json
+{
+  "pessoaId": 1,
+  "login": "heytor.eduardo",
+  "senha": "isca-viva-no-rio-2026"
+}
+```
+
+A resposta é 201 e traz id, pessoa, login, status e perfis, sem senha nem hash.
+
+### Consultar a própria conta
+
+```http
+GET /api/contas-acesso/me
+```
+
+### Alterar a própria senha
+
+```http
+PUT /api/contas-acesso/me/senha
+```
+
+Body:
+
+```json
+{
+  "senhaAtual": "isca-viva-no-rio-2026",
+  "novaSenha": "molinete-leve-na-pedra-2026"
+}
+```
+
+A resposta é 204. A senha anterior deixa de autenticar.
+
+---
+
 ## Vendas
 
 ### Abrir venda
@@ -895,6 +989,10 @@ ColaboradorRequest
 ColaboradorAtualizacaoRequest
 ColaboradorResponse
 
+ContaAcessoRequest
+ContaAcessoResponse
+AlterarSenhaRequest
+
 VendaRequest
 ItemVendaRequest
 VendaResponse
@@ -935,6 +1033,7 @@ PessoaMapper
 ClienteMapper
 ColaboradorMapper
 VendaMapper
+ContaAcessoMapper
 ```
 
 A ideia é deixar essa conversão separada das regras de negócio e dos Controllers.
@@ -957,6 +1056,7 @@ DocumentoFiscalTest
 PessoaTest
 ColaboradorTest
 VendaTest
+ContaAcessoTest
 
 ProdutoServiceTest
 GrupoProdutoServiceTest
@@ -965,19 +1065,21 @@ PessoaServiceTest
 ClienteServiceTest
 VendaServiceTest
 VendaServiceTransacaoTest
+ContaAcessoServiceTest
 
 ProdutoControllerTest
 GrupoProdutoControllerTest
 PessoaControllerTest
 PapeisControllerTest
 VendaControllerTest
+ContaAcessoSecurityTest
 OpenApiDocumentationTest
 ```
 
 Resultado atual:
 
 ```text
-187 testes executados
+216 testes executados
 0 falhas
 0 erros
 
@@ -1015,9 +1117,12 @@ HeFishing - Aula 07.postman_collection.json
 HeFishing - Aula 08.postman_collection.json
 HeFishing - Aula 09.postman_collection.json
 HeFishing - Aula 10.postman_collection.json
+HeFishing - Aula 12.postman_collection.json
 ```
 
 A collection da Aula 08 acrescenta os testes de alteração, status, estoque, pesquisa paginada, exclusão e os cenários 400, 404 e 409. A da Aula 09 verifica o contrato OpenAPI e a Swagger UI. A da Aula 10 gera CPF e CNPJ válidos, cadastra pessoa, cliente, colaborador, produto e venda, mostra o preço histórico do item, finaliza e cancela vendas e confirma que um produto vendido não pode ser excluído.
+
+A da Aula 12 define o Basic na raiz com as variáveis `authLogin` e `authPassword`, cria pessoa e conta, consulta a própria conta, confere o 401 com senha incorreta, altera a senha e repete os fluxos da Aula 10 já autenticados.
 
 Elas podem ser importadas no Postman para testar a API em outro computador.
 
@@ -1052,13 +1157,14 @@ aula-08-crud-filtros-paginacao
 aula-09-openapi-documentacao-api
 aula-10-pessoas-colaboradores-vendas
 aula-11-concorrencia-estoque-locking
+aula-12-autenticacao-http-basic
 ```
 
 ---
 
 # Conclusão
 
-O HeFishing foi desenvolvido durante as Aulas 00 a 11, acompanhando a evolução do projeto desde a configuração do ambiente até a API REST com CRUD completo, controle de estoque, consultas paginadas, documentação OpenAPI e registro de vendas com pessoas, clientes e colaboradores e controle de concorrência no estoque.
+O HeFishing foi desenvolvido durante as Aulas 00 a 12, acompanhando a evolução do projeto desde a configuração do ambiente até a API REST com CRUD completo, controle de estoque, consultas paginadas, documentação OpenAPI e registro de vendas com pessoas, clientes e colaboradores e controle de concorrência no estoque e autenticação com Spring Security.
 
 Durante o desenvolvimento foram utilizados conceitos de:
 
@@ -1082,12 +1188,13 @@ Durante o desenvolvimento foram utilizados conceitos de:
 * composição entre entidades e validação de CPF e CNPJ;
 * vendas com itens e transações;
 * concorrência, isolamento transacional e locking pessimista;
+* Spring Security, hash de senha com BCrypt e HTTP Basic;
 * testes automatizados;
 * MockMvc;
 * Postman;
 * Git e GitHub.
 
-O projeto está concluído até a Aula 11.
+O projeto está concluído até a Aula 12.
 
 ## Projeto acadêmico
 
