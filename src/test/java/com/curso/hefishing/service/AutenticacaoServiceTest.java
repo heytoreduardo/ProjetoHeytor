@@ -1,0 +1,73 @@
+package com.curso.hefishing.service;
+
+import com.curso.hefishing.domain.Pessoa;
+import com.curso.hefishing.repository.PessoaRepository;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.Instant;
+import java.time.LocalDate;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+@SpringBootTest
+@ActiveProfiles("test")
+@Transactional
+class AutenticacaoServiceTest {
+
+    private static final String SENHA = "isca-viva-no-rio-2026";
+
+    @Autowired
+    private AutenticacaoService autenticacaoService;
+
+    @Autowired
+    private ContaAcessoService contaAcessoService;
+
+    @Autowired
+    private PessoaRepository pessoaRepository;
+
+    private void criarConta(String login) {
+        Pessoa pessoa = pessoaRepository.save(
+                new Pessoa("Heytor Eduardo", login + "@example.com",
+                        "52998224725", LocalDate.now())
+        );
+
+        contaAcessoService.cadastrar(pessoa.getId(), login, SENHA);
+    }
+
+    @Test
+    void deveEmitirTokenComValidadeDe30Minutos() {
+        criarConta("heytor");
+
+        TokenAcesso token = autenticacaoService.autenticar("heytor", SENHA);
+
+        assertFalse(token.valor().isBlank());
+        assertEquals(1800, token.duracaoSegundos());
+        assertTrue(token.expiraEm().isAfter(Instant.now()));
+    }
+
+    @Test
+    void deveRejeitarSenhaIncorreta() {
+        criarConta("heytor");
+
+        CredenciaisInvalidasException ex = assertThrows(
+                CredenciaisInvalidasException.class,
+                () -> autenticacaoService.autenticar("heytor", "senha-errada-2026")
+        );
+
+        assertEquals("Login ou senha inválidos", ex.getMessage());
+    }
+
+    @Test
+    void deveRejeitarLoginInexistenteComMesmaMensagem() {
+        CredenciaisInvalidasException ex = assertThrows(
+                CredenciaisInvalidasException.class,
+                () -> autenticacaoService.autenticar("ninguem", SENHA)
+        );
+
+        assertEquals("Login ou senha inválidos", ex.getMessage());
+    }
+}

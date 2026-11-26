@@ -85,13 +85,15 @@ class OpenApiDocumentationTest {
     }
 
     @Test
-    void devePublicarEsquemaDeSegurancaBasic() throws Exception {
+    void devePublicarEsquemaDeSegurancaBearerJwt() throws Exception {
 
         mockMvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.components.securitySchemes.basicAuth.type").value("http"))
-                .andExpect(jsonPath("$.components.securitySchemes.basicAuth.scheme").value("basic"))
-                .andExpect(jsonPath("$.security[0].basicAuth").exists())
+                .andExpect(jsonPath("$.components.securitySchemes.bearerAuth.type").value("http"))
+                .andExpect(jsonPath("$.components.securitySchemes.bearerAuth.scheme").value("bearer"))
+                .andExpect(jsonPath("$.components.securitySchemes.bearerAuth.bearerFormat").value("JWT"))
+                .andExpect(jsonPath("$.security[0].bearerAuth").exists())
+                .andExpect(jsonPath("$.paths['/api/autenticacao/login'].post.security").isEmpty())
                 .andExpect(jsonPath("$.paths['/api/health'].get.security").isEmpty())
                 .andExpect(jsonPath("$.paths['/api/contas-acesso'].post.security").isEmpty());
     }

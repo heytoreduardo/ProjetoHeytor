@@ -1,5 +1,6 @@
 package com.curso.hefishing.api.exception;
 
+import com.curso.hefishing.service.CredenciaisInvalidasException;
 import com.curso.hefishing.service.RecursoDuplicadoException;
 import com.curso.hefishing.service.RecursoEmUsoException;
 import com.curso.hefishing.service.RecursoNaoEncontradoException;
@@ -51,6 +52,19 @@ public class ApiExceptionHandler {
 
         return criarResposta(
                 HttpStatus.CONFLICT,
+                ex.getMessage(),
+                request.getRequestURI(),
+                Map.of()
+        );
+    }
+
+    @ExceptionHandler(CredenciaisInvalidasException.class)
+    public ResponseEntity<ApiError> tratarCredenciaisInvalidas(
+            CredenciaisInvalidasException ex,
+            HttpServletRequest request) {
+
+        return criarResposta(
+                HttpStatus.UNAUTHORIZED,
                 ex.getMessage(),
                 request.getRequestURI(),
                 Map.of()

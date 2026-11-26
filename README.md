@@ -22,7 +22,7 @@ Nos produtos são controladas informações como:
 * status;
 * valor total em estoque.
 
-O projeto foi desenvolvido seguindo as etapas das Aulas 00 a 12.
+O projeto foi desenvolvido seguindo as etapas das Aulas 00 a 13.
 
 ## Andamento das aulas
 
@@ -41,6 +41,7 @@ O projeto foi desenvolvido seguindo as etapas das Aulas 00 a 12.
 | 10   | Pessoas, colaboradores e vendas       | Concluída |
 | 11   | Concorrência de estoque e locking     | Concluída |
 | 12   | Autenticação com Spring Security      | Concluída |
+| 13   | JWT e Bearer Token                    | Concluída |
 
 ---
 
@@ -141,6 +142,26 @@ HTTP Basic envia a credencial em toda requisição e só deve ser usado com HTTP
 
 ---
 
+## Aula 13
+
+A Aula 13 trocou o HTTP Basic por Bearer Token, para que a senha seja enviada apenas no login:
+
+* `POST /api/autenticacao/login` valida login e senha e devolve um JWT com validade de 30 minutos;
+* o login reutiliza o `AuthenticationManager`, que usa o `ContaAcessoUserDetailsService` e o `PasswordEncoder` da Aula 12, e login inexistente, senha errada, conta bloqueada e pessoa inativa recebem a mesma resposta 401 no formato `ApiError`;
+* o token é assinado com HS256 e leva `iss`, `sub` com o login, `iat`, `exp`, `jti` e o claim `perfis`, que vem da conta autenticada e nunca do JSON enviado, e a senha nunca entra no token;
+* a chave vem da variável `JWT_SECRET`, em Base64 e com pelo menos 32 bytes, e pode ser gerada com `openssl rand -base64 32`;
+* `JwtProperties` concentra emissor, duração (`PT30M`) e chave, e `JwtConfig` cria a chave, o `JwtEncoder` e o `JwtDecoder`, que aceita só HS256 e confere assinatura, emissor e validade;
+* `SecurityConfig` passou a usar `oauth2ResourceServer` com JWT, sem filtro manual, e o Basic deixou de liberar as rotas;
+* `POST /api/autenticacao/login` ficou público, junto com os demais itens públicos da Aula 12;
+* token alterado, malformado, expirado, de outro emissor ou assinado com outra chave retorna 401;
+* o OpenAPI passou a anunciar o esquema `bearerAuth` com formato JWT;
+* o profile `test` usa uma chave fixa só para os testes, e o `.env.example` traz apenas um valor de orientação;
+* o profile `schema-reference` recebeu uma chave descartável e `SecurityConfig` passou a usar `@EnableWebSecurity`, para a aplicação sem servidor web continuar iniciando.
+
+O token expira em 30 minutos contados da emissão, usado ou não. Bloquear a conta impede novos logins, mas um token já emitido continua válido até expirar, porque o servidor não guarda sessão nem lista de revogação. Também não existem refresh token, logout nem autorização por perfil.
+
+---
+
 ## Tecnologias
 
 * Java 21
@@ -149,6 +170,7 @@ HTTP Basic envia a credencial em toda requisição e só deve ser usado com HTTP
 * Hibernate
 * springdoc-openapi
 * Spring Security
+* JWT e OAuth2 Resource Server
 * PostgreSQL 16
 * Liquibase
 * Maven Wrapper
@@ -250,15 +272,19 @@ Contém as regras de negócio e as operações com o banco:
 * `ColaboradorService`
 * `VendaService`
 * `ContaAcessoService`
+* `AutenticacaoService`
+* `TokenService`
 
 Também são utilizadas exceções para situações como recurso não encontrado e cadastro duplicado.
 
 ### Config
 
-Contém a configuração do contrato OpenAPI e da segurança:
+Contém a configuração do contrato OpenAPI, da segurança e do JWT:
 
 * `OpenApiConfig`
 * `SecurityConfig`
+* `JwtConfig`
+* `JwtProperties`
 
 ### Security
 
@@ -324,6 +350,14 @@ O projeto utiliza variáveis de ambiente, por exemplo:
 spring.datasource.password=${DB_DEV_PASSWORD}
 ```
 
+A chave de assinatura do JWT também vem de variável de ambiente:
+
+```properties
+app.security.jwt.secret=${JWT_SECRET}
+```
+
+Cada ambiente deve gerar a sua chave, por exemplo com `openssl rand -base64 32`, e colocá-la no `.env` local. Nos testes é usada uma chave fixa, que existe somente no `application-test.properties`.
+
 O arquivo `.env.example` serve apenas como referência para as variáveis utilizadas.
 
 Senhas reais e outras informações sensíveis não devem ser colocadas no Git.
@@ -381,12 +415,12 @@ No Linux/macOS:
 ./mvnw test
 ```
 
-Atualmente o projeto possui 216 testes e todos estão passando.
+Atualmente o projeto possui 231 testes e todos estão passando.
 
 Resultado esperado:
 
 ```text
-Tests run: 216, Failures: 0, Errors: 0, Skipped: 0
+Tests run: 231, Failures: 0, Errors: 0, Skipped: 0
 
 BUILD SUCCESS
 ```
@@ -423,13 +457,39 @@ No profile `prod` a documentação fica desabilitada.
 
 ## Autenticação
 
-A API usa HTTP Basic com o login e a senha de uma conta de acesso. Somente o health check, a documentação, `POST /api/pessoas` e `POST /api/contas-acesso` funcionam sem credencial.
+A API usa JWT enviado como Bearer Token. O login e a senha são enviados somente ao endpoint de login, que devolve o token.
 
 ```http
-Authorization: Basic base64(login:senha)
+POST http://localhost:8080/api/autenticacao/login
 ```
 
-Sem credencial válida a resposta é 401. O Basic só deve ser usado com HTTPS.
+Body:
+
+```json
+{
+  "login": "heytor.eduardo",
+  "senha": "isca-viva-no-rio-2026"
+}
+```
+
+Resposta:
+
+```json
+{
+  "accessToken": "eyJraWQiOi...",
+  "tokenType": "Bearer",
+  "expiresIn": 1800,
+  "expiresAt": "2026-11-26T21:30:00Z"
+}
+```
+
+Nas demais chamadas o token vai no cabeçalho:
+
+```http
+Authorization: Bearer eyJraWQiOi...
+```
+
+Somente o health check, a documentação, `POST /api/pessoas`, `POST /api/contas-acesso` e o login funcionam sem token. Sem token válido a resposta é 401, e o Bearer só deve ser usado com HTTPS.
 
 ---
 
@@ -787,7 +847,15 @@ A alteração substitui matrícula e função:
 
 ---
 
-## Contas de acesso
+## Autenticação e contas de acesso
+
+### Login
+
+```http
+POST /api/autenticacao/login
+```
+
+A resposta é 200 com o token, ou 401 com a mensagem `Login ou senha inválidos`.
 
 ### Cadastrar conta
 
@@ -993,6 +1061,9 @@ ContaAcessoRequest
 ContaAcessoResponse
 AlterarSenhaRequest
 
+LoginRequest
+TokenResponse
+
 VendaRequest
 ItemVendaRequest
 VendaResponse
@@ -1057,6 +1128,7 @@ PessoaTest
 ColaboradorTest
 VendaTest
 ContaAcessoTest
+JwtConfigTest
 
 ProdutoServiceTest
 GrupoProdutoServiceTest
@@ -1066,6 +1138,7 @@ ClienteServiceTest
 VendaServiceTest
 VendaServiceTransacaoTest
 ContaAcessoServiceTest
+AutenticacaoServiceTest
 
 ProdutoControllerTest
 GrupoProdutoControllerTest
@@ -1079,7 +1152,7 @@ OpenApiDocumentationTest
 Resultado atual:
 
 ```text
-216 testes executados
+231 testes executados
 0 falhas
 0 erros
 
@@ -1118,11 +1191,14 @@ HeFishing - Aula 08.postman_collection.json
 HeFishing - Aula 09.postman_collection.json
 HeFishing - Aula 10.postman_collection.json
 HeFishing - Aula 12.postman_collection.json
+HeFishing - Aula 13.postman_collection.json
 ```
 
 A collection da Aula 08 acrescenta os testes de alteração, status, estoque, pesquisa paginada, exclusão e os cenários 400, 404 e 409. A da Aula 09 verifica o contrato OpenAPI e a Swagger UI. A da Aula 10 gera CPF e CNPJ válidos, cadastra pessoa, cliente, colaborador, produto e venda, mostra o preço histórico do item, finaliza e cancela vendas e confirma que um produto vendido não pode ser excluído.
 
 A da Aula 12 define o Basic na raiz com as variáveis `authLogin` e `authPassword`, cria pessoa e conta, consulta a própria conta, confere o 401 com senha incorreta, altera a senha e repete os fluxos da Aula 10 já autenticados.
+
+A da Aula 13 usa Bearer na raiz com a variável `accessToken`, que o login preenche automaticamente, confere o 401 com senha incorreta e com token alterado e repete os fluxos da Aula 10 com o token. Se receber 401 depois de 30 minutos, basta executar o login novamente.
 
 Elas podem ser importadas no Postman para testar a API em outro computador.
 
@@ -1158,13 +1234,14 @@ aula-09-openapi-documentacao-api
 aula-10-pessoas-colaboradores-vendas
 aula-11-concorrencia-estoque-locking
 aula-12-autenticacao-http-basic
+aula-13-jwt-bearer-token
 ```
 
 ---
 
 # Conclusão
 
-O HeFishing foi desenvolvido durante as Aulas 00 a 12, acompanhando a evolução do projeto desde a configuração do ambiente até a API REST com CRUD completo, controle de estoque, consultas paginadas, documentação OpenAPI e registro de vendas com pessoas, clientes e colaboradores e controle de concorrência no estoque e autenticação com Spring Security.
+O HeFishing foi desenvolvido durante as Aulas 00 a 13, acompanhando a evolução do projeto desde a configuração do ambiente até a API REST com CRUD completo, controle de estoque, consultas paginadas, documentação OpenAPI e registro de vendas com pessoas, clientes e colaboradores controle de concorrência no estoque e autenticação com Spring Security e JWT.
 
 Durante o desenvolvimento foram utilizados conceitos de:
 
@@ -1189,12 +1266,13 @@ Durante o desenvolvimento foram utilizados conceitos de:
 * vendas com itens e transações;
 * concorrência, isolamento transacional e locking pessimista;
 * Spring Security, hash de senha com BCrypt e HTTP Basic;
+* JWT, Bearer Token e OAuth2 Resource Server;
 * testes automatizados;
 * MockMvc;
 * Postman;
 * Git e GitHub.
 
-O projeto está concluído até a Aula 12.
+O projeto está concluído até a Aula 13.
 
 ## Projeto acadêmico
 
