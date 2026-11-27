@@ -1496,6 +1496,44 @@ A da Aula 17 parte da anterior e acrescenta o login com um identificador desconh
 
 Elas podem ser importadas no Postman para testar a API em outro computador.
 
+## Collection completa
+
+Para testar tudo de uma vez existe uma collection única, com todos os fluxos das Aulas 07 a 17 separados em pastas, e um environment para o ambiente local:
+
+```text
+HeFishing.postman_collection.json
+HeFishing - Local.postman_environment.json
+```
+
+Pastas da collection:
+
+```text
+01 - Saúde e acesso
+02 - Contas e perfis
+03 - Cadastros
+04 - Vendas e estoque
+05 - Administração de contas
+06 - Refresh token e logout
+07 - Auditoria e bloqueio
+```
+
+Para usar:
+
+1. No Postman, clicar em **Import** e selecionar os dois arquivos.
+2. Selecionar o environment **HeFishing - Local**.
+3. Preencher `adminLogin` e `adminPassword` com os mesmos valores de `INITIAL_ADMIN_LOGIN` e `INITIAL_ADMIN_PASSWORD`.
+4. Subir a aplicação com o profile `dev` e executar a collection pelo **Run collection**, na ordem.
+
+A URL fica na variável `baseUrl` (`http://localhost:8080`). Os dados são gerados a cada execução, então a collection pode ser executada várias vezes seguidas sem conflito. Ela guarda o token do administrador em `adminAccessToken` para as operações de exclusão, que exigem o perfil `ADMINISTRADOR`, e devolve a conta do operador para o perfil `OPERADOR` antes da etapa de auditoria.
+
+Resultado no Collection Runner:
+
+```text
+63 requisições
+102 testes
+0 falhas
+```
+
 ---
 
 # Git e GitHub
